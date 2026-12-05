@@ -2,28 +2,28 @@ import React from 'react';
 import {
   HashRouter,
   NavLink,
+  Navigate,
   Route,
   Routes,
   useLocation,
 } from 'react-router-dom';
 import {
   Landmark,
+  Moon,
   Newspaper,
-  Settings,
-  SlidersHorizontal,
+  Rss,
+  Sun,
 } from 'lucide-react';
 import { ExchangeView } from './components/ExchangeView.tsx';
 import { FeedView } from './components/FeedView.tsx';
 import { ReaderView } from './components/ReaderView.tsx';
-import { SettingsView } from './components/SettingsView.tsx';
 import { SourcesView } from './components/SourcesView.tsx';
 import { FinPulseProvider, useFinPulseStore } from './hooks/useFinPulseStore.tsx';
 
 const NAV_ITEMS = [
   { to: '/', label: '新聞總覽', icon: Newspaper },
   { to: '/exchanges', label: '交易所公告', icon: Landmark },
-  { to: '/sources', label: '新聞來源', icon: SlidersHorizontal },
-  { to: '/settings', label: '設定', icon: Settings },
+  { to: '/sources', label: '新聞來源', icon: Rss },
 ] as const;
 
 const AppShell: React.FC = () => {
@@ -31,11 +31,15 @@ const AppShell: React.FC = () => {
   const isReaderRoute = location.pathname.startsWith('/article/');
 
   const {
+    preferences,
+    setThemeMode,
     snackbarMessage,
     pendingUnbookmarkArticle,
     confirmUnbookmark,
     cancelUnbookmark,
   } = useFinPulseStore();
+
+  const isDark = preferences.themeMode === 'dark';
 
   return (
     <div
@@ -93,8 +97,8 @@ const AppShell: React.FC = () => {
             <Route path="/" element={<FeedView />} />
             <Route path="/exchanges" element={<ExchangeView />} />
             <Route path="/sources" element={<SourcesView />} />
-            <Route path="/settings" element={<SettingsView />} />
             <Route path="/article/:id" element={<ReaderView />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </div>
       </div>
@@ -129,6 +133,35 @@ const AppShell: React.FC = () => {
         </nav>
       )}
 
+      {/* Corner Theme Switcher (visible in bottom-right corner on every page) */}
+      <button
+        type="button"
+        role="switch"
+        aria-checked={isDark}
+        aria-label={isDark ? '切換為明亮顯示風格' : '切換為深暗顯示風格'}
+        title={isDark ? '顯示風格：深暗（點擊切換為明亮）' : '顯示風格：明亮（點擊切換為深暗）'}
+        onClick={() => setThemeMode(isDark ? 'light' : 'dark')}
+        className={`fixed z-40 inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3 shadow-md transition-transform hover:scale-[1.03] active:scale-[0.98] ${
+          !isReaderRoute
+            ? 'bottom-[74px] right-3 min-[600px]:bottom-5 min-[600px]:right-5'
+            : 'bottom-4 right-4'
+        }`}
+        style={{
+          backgroundColor: 'var(--surface-high)',
+          borderColor: 'color-mix(in srgb, var(--outline) 60%, transparent)',
+          color: 'var(--text-primary)',
+        }}
+      >
+        {isDark ? (
+          <Moon size={17} style={{ color: 'var(--primary)' }} />
+        ) : (
+          <Sun size={17} style={{ color: 'var(--secondary)' }} />
+        )}
+        <span className="label-medium whitespace-nowrap">
+          {isDark ? '深暗' : '明亮'}
+        </span>
+      </button>
+
       {/* Global Snackbar */}
       {snackbarMessage && (
         <div
@@ -136,8 +169,8 @@ const AppShell: React.FC = () => {
           aria-live="polite"
           className={`fixed left-1/2 z-50 -translate-x-1/2 rounded-[12px] px-4 py-2.5 shadow-lg ${
             !isReaderRoute
-              ? 'bottom-[72px] min-[600px]:bottom-4'
-              : 'bottom-4'
+              ? 'bottom-[126px] min-[600px]:bottom-4'
+              : 'bottom-16'
           }`}
           style={{
             backgroundColor: 'var(--surface-highest)',

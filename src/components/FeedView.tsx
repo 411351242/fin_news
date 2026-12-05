@@ -12,7 +12,6 @@ import {
   Mail,
   MailOpen,
   Newspaper,
-  Plus,
   RefreshCw,
   Search,
   SlidersHorizontal,
@@ -20,11 +19,20 @@ import {
   X,
 } from 'lucide-react';
 import { useFinPulseStore } from '../hooks/useFinPulseStore.tsx';
-import { formatRelativeTime, formatTaipeiDateTime } from '../lib/formatters.ts';
+import {
+  formatRelativeTime,
+  formatTaipeiDateTime,
+  formatTaipeiShort,
+} from '../lib/formatters.ts';
+import {
+  GITHUB_ACTIONS_MAX_DAILY_RUNS,
+  GITHUB_ACTIONS_TARGET_DAILY_RUNS,
+  getNextScheduledUpdateTaipei,
+} from '../lib/schedule.ts';
 import type { ArticleDisplayItem } from '../types/finpulse.ts';
 import { HighlightText } from './HighlightText.tsx';
 
-const CATEGORY_CHIPS = ['全部', '歐美市場', '亞洲財經', '總經快訊', '自訂來源'] as const;
+const CATEGORY_CHIPS = ['全部', '歐美市場', '亞洲財經', '總經快訊'] as const;
 
 interface ArticleCardProps {
   item: ArticleDisplayItem;
@@ -239,15 +247,18 @@ export const FeedView: React.FC = () => {
     markArticleRead,
     markAllVisibleRead,
     requestToggleBookmark,
-    addKeyword,
   } = useFinPulseStore();
 
   const [isHeaderExpanded, setIsHeaderExpanded] = useState(false);
-  const [isAddKeywordOpen, setIsAddKeywordOpen] = useState(false);
-  const [newKeywordInput, setNewKeywordInput] = useState('');
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const lastScrollYRef = useRef<number>(0);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // Auto-collapse expanded header when scrolling down > 36px
   useEffect(() => {
@@ -270,16 +281,6 @@ export const FeedView: React.FC = () => {
     }, 40);
   };
 
-  const handleAddKeywordSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = newKeywordInput.trim();
-    if (clean) {
-      addKeyword(clean);
-      setNewKeywordInput('');
-      setIsAddKeywordOpen(false);
-    }
-  };
-
   const {
     items,
     totalCount,
@@ -295,9 +296,12 @@ export const FeedView: React.FC = () => {
   } = feedState;
 
   const hasActiveSearchOutside = !isHeaderExpanded && searchQuery.trim() !== '';
+  const hasOwnerWatchlist =
+    preferences.keywords.length > 0 || preferences.watchedSourceIds.length > 0;
+  const nextUpdate = getNextScheduledUpdateTaipei(nowMs);
 
   return (
-    <div className="pb-6">
+    <div className="pb-16">
       {/* Sticky Masthead */}
       <header
         className="sticky top-0 z-20 border-b"
@@ -317,16 +321,12 @@ export const FeedView: React.FC = () => {
             </h1>
             <p
               className="label-small truncate mt-0.5"
-              title={
-                preferences.lastCrawlTimestamp > 0
-                  ? `資料更新時間：${formatTaipeiDateTime(preferences.lastCrawlTimestamp)} TST（來源為公開 RSS／財經 API，排程可能依系統負載延遲）`
-                  : undefined
-              }
+              title={`已套用 GitHub Actions 最大排程頻率之 80%（每日 ${GITHUB_ACTIONS_TARGET_DAILY_RUNS} / ${GITHUB_ACTIONS_MAX_DAILY_RUNS} 次）｜下次預定更新：${nextUpdate.taipeiDateTime} TST`}
               style={{ color: 'var(--text-muted)' }}
             >
               {preferences.lastCrawlTimestamp > 0
-                ? `${formatRelativeTime(preferences.lastCrawlTimestamp)} ・ ${items.length}/${totalCount} 則${isStaticMode ? ' ・ 靜態快照' : ''}`
-                : '尚未同步'}
+                ? `${formatRelativeTime(preferences.lastCrawlTimestamp)} (${formatTaipeiShort(preferences.lastCrawlTimestamp)} TST) ・ 下次 ${nextUpdate.taipeiTimeOnly} TST ・ ${items.length}/${totalCount} 則${isStaticMode ? ' ・ 靜態快照' : ''}`
+                : `尚未同步 ・ 下次更新 ${nextUpdate.taipeiTimeOnly} TST`}
             </p>
           </div>
 
@@ -461,26 +461,28 @@ export const FeedView: React.FC = () => {
             <span>僅未讀 ({unreadCount})</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() =>
-              setFilterMode(filterMode === 'WATCHLIST' ? 'ALL' : 'WATCHLIST')
-            }
-            className="label-large inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 transition-colors"
-            style={{
-              backgroundColor:
-                filterMode === 'WATCHLIST'
-                  ? 'var(--secondary-container)'
-                  : 'var(--surface-container)',
-              color:
-                filterMode === 'WATCHLIST'
-                  ? 'var(--on-secondary-container)'
-                  : 'var(--text-muted)',
-            }}
-          >
-            <Star size={15} />
-            <span>關注追蹤 ({watchlistMatchedCount})</span>
-          </button>
+          {hasOwnerWatchlist && (
+            <button
+              type="button"
+              onClick={() =>
+                setFilterMode(filterMode === 'WATCHLIST' ? 'ALL' : 'WATCHLIST')
+              }
+              className="label-large inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 transition-colors"
+              style={{
+                backgroundColor:
+                  filterMode === 'WATCHLIST'
+                    ? 'var(--secondary-container)'
+                    : 'var(--surface-container)',
+                color:
+                  filterMode === 'WATCHLIST'
+                    ? 'var(--on-secondary-container)'
+                    : 'var(--text-muted)',
+              }}
+            >
+              <Star size={15} />
+              <span>關注追蹤 ({watchlistMatchedCount})</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -660,7 +662,12 @@ export const FeedView: React.FC = () => {
 
         {/* Collapsible Advanced Search & Multi-Select Panel */}
         {isHeaderExpanded && (
-          <div className="mt-2.5 space-y-2 border-t pt-2.5" style={{ borderColor: 'color-mix(in srgb, var(--outline) 35%, transparent)' }}>
+          <div
+            className="mt-2.5 space-y-2 border-t pt-2.5"
+            style={{
+              borderColor: 'color-mix(in srgb, var(--outline) 35%, transparent)',
+            }}
+          >
             {/* Search Input */}
             <div
               className="flex items-center gap-2 rounded-[12px] border px-3"
@@ -740,76 +747,65 @@ export const FeedView: React.FC = () => {
               )}
             </div>
 
-            {/* Multi-select Keywords Row */}
-            <div className="no-scrollbar flex items-center gap-[6px] overflow-x-auto">
-              {selectedKeywords.length >= 1 && (
-                <button
-                  type="button"
-                  onClick={clearKeywordFilters}
-                  className="label-medium min-h-[36px] shrink-0 whitespace-nowrap rounded-[8px] px-2.5"
-                  style={{
-                    backgroundColor: 'var(--surface-container)',
-                    color: 'var(--text-primary)',
-                  }}
-                >
-                  全部關鍵字
-                </button>
-              )}
-
-              {selectedKeywords.length >= 2 && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setKeywordMatchMode(keywordMatchMode === 'ANY' ? 'ALL' : 'ANY')
-                  }
-                  className="label-medium min-h-[36px] shrink-0 whitespace-nowrap rounded-[8px] px-2.5"
-                  style={{
-                    backgroundColor: 'var(--primary-container)',
-                    color: 'var(--on-primary-container)',
-                  }}
-                >
-                  匹配：{keywordMatchMode === 'ANY' ? '任一符合' : '同時包含'}
-                </button>
-              )}
-
-              {preferences.keywords.map((kw) => {
-                const selected = selectedKeywords.includes(kw);
-                return (
+            {/* Owner-defined Keywords Row (only shown if owner configured any) */}
+            {preferences.keywords.length > 0 && (
+              <div className="no-scrollbar flex items-center gap-[6px] overflow-x-auto">
+                {selectedKeywords.length >= 1 && (
                   <button
-                    key={kw}
                     type="button"
-                    onClick={() => toggleKeywordFilter(kw)}
-                    className="label-medium inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[8px] px-2.5"
+                    onClick={clearKeywordFilters}
+                    className="label-medium min-h-[36px] shrink-0 whitespace-nowrap rounded-[8px] px-2.5"
                     style={{
-                      backgroundColor: selected
-                        ? 'var(--secondary-container)'
-                        : 'var(--surface-container)',
-                      color: selected
-                        ? 'var(--on-secondary-container)'
-                        : 'var(--text-muted)',
+                      backgroundColor: 'var(--surface-container)',
+                      color: 'var(--text-primary)',
                     }}
                   >
-                    {selected && <Check size={15} />}
-                    <span>
-                      #{kw} ({keywordCounts[kw] ?? 0})
-                    </span>
+                    全部關鍵字
                   </button>
-                );
-              })}
+                )}
 
-              <button
-                type="button"
-                onClick={() => setIsAddKeywordOpen(true)}
-                className="label-medium inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[8px] border px-2.5"
-                style={{
-                  borderColor: 'color-mix(in srgb, var(--outline) 50%, transparent)',
-                  color: 'var(--primary)',
-                }}
-              >
-                <Plus size={14} />
-                <span>追蹤詞</span>
-              </button>
-            </div>
+                {selectedKeywords.length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setKeywordMatchMode(keywordMatchMode === 'ANY' ? 'ALL' : 'ANY')
+                    }
+                    className="label-medium min-h-[36px] shrink-0 whitespace-nowrap rounded-[8px] px-2.5"
+                    style={{
+                      backgroundColor: 'var(--primary-container)',
+                      color: 'var(--on-primary-container)',
+                    }}
+                  >
+                    匹配：{keywordMatchMode === 'ANY' ? '任一符合' : '同時包含'}
+                  </button>
+                )}
+
+                {preferences.keywords.map((kw) => {
+                  const selected = selectedKeywords.includes(kw);
+                  return (
+                    <button
+                      key={kw}
+                      type="button"
+                      onClick={() => toggleKeywordFilter(kw)}
+                      className="label-medium inline-flex min-h-[36px] shrink-0 items-center gap-1 whitespace-nowrap rounded-[8px] px-2.5"
+                      style={{
+                        backgroundColor: selected
+                          ? 'var(--secondary-container)'
+                          : 'var(--surface-container)',
+                        color: selected
+                          ? 'var(--on-secondary-container)'
+                          : 'var(--text-muted)',
+                      }}
+                    >
+                      {selected && <Check size={15} />}
+                      <span>
+                        #{kw} ({keywordCounts[kw] ?? 0})
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             {/* Multi-select Category Row */}
             <div className="no-scrollbar flex items-center gap-[6px] overflow-x-auto">
@@ -887,6 +883,20 @@ export const FeedView: React.FC = () => {
                 );
               })}
             </div>
+
+            {/* Taiwan Schedule Info Bar */}
+            <div
+              className="label-small rounded-[8px] px-2.5 py-1.5"
+              style={{
+                backgroundColor: 'var(--surface-container)',
+                color: 'var(--text-muted)',
+              }}
+            >
+              排程頻率：GitHub Actions 最大限制之 80%（每日 {GITHUB_ACTIONS_TARGET_DAILY_RUNS} / {GITHUB_ACTIONS_MAX_DAILY_RUNS} 次）・下次預定更新：{nextUpdate.taipeiDateTime} TST（約 {nextUpdate.minutesUntil} 分鐘後）
+              {preferences.lastCrawlTimestamp > 0
+                ? ` ・ 上次更新：${formatTaipeiDateTime(preferences.lastCrawlTimestamp)} TST`
+                : ''}
+            </div>
           </div>
         )}
       </header>
@@ -938,7 +948,7 @@ export const FeedView: React.FC = () => {
                 color: 'var(--on-primary)',
               }}
             >
-              立即爬取
+              立即同步
             </button>
           )}
         </div>
@@ -959,61 +969,6 @@ export const FeedView: React.FC = () => {
               onToggleBookmark={requestToggleBookmark}
             />
           ))}
-        </div>
-      )}
-
-      {/* Add Watchlist Keyword Dialog */}
-      {isAddKeywordOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-          onClick={() => setIsAddKeywordOpen(false)}
-        >
-          <form
-            onClick={(e) => e.stopPropagation()}
-            onSubmit={handleAddKeywordSubmit}
-            className="w-full max-w-sm rounded-[22px] p-5 shadow-xl"
-            style={{
-              backgroundColor: 'var(--surface)',
-              border: '1px solid var(--outline)',
-            }}
-          >
-            <h2 className="title-large" style={{ color: 'var(--text-primary)' }}>
-              新增追蹤關鍵字
-            </h2>
-            <input
-              type="text"
-              autoFocus
-              value={newKeywordInput}
-              onChange={(e) => setNewKeywordInput(e.target.value)}
-              placeholder="關鍵字（如：NVDA、降息）"
-              className="body-medium mt-3 h-[46px] w-full rounded-[12px] border px-3 outline-none"
-              style={{
-                backgroundColor: 'var(--surface-container)',
-                borderColor: 'var(--outline)',
-                color: 'var(--text-primary)',
-              }}
-            />
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setIsAddKeywordOpen(false)}
-                className="label-large min-h-[48px] rounded-[10px] px-4"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                取消
-              </button>
-              <button
-                type="submit"
-                className="label-large min-h-[48px] rounded-[10px] px-4"
-                style={{
-                  backgroundColor: 'var(--primary)',
-                  color: 'var(--on-primary)',
-                }}
-              >
-                加入追蹤
-              </button>
-            </div>
-          </form>
         </div>
       )}
     </div>

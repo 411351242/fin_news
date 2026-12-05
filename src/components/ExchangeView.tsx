@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useFinPulseStore } from '../hooks/useFinPulseStore.tsx';
 import { formatTaipeiDateTime, formatTaipeiShort } from '../lib/formatters.ts';
+import { getNextScheduledUpdateTaipei } from '../lib/schedule.ts';
 import type { ExchangeNotice } from '../types/finpulse.ts';
 import { HighlightText, sanitizeExternalHref } from './HighlightText.tsx';
 
@@ -38,9 +39,17 @@ export const ExchangeView: React.FC = () => {
 
   const [isHeaderExpanded, setIsHeaderExpanded] = useState(false);
   const [selectedNotice, setSelectedNotice] = useState<ExchangeNotice | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const hasAutoSyncedRef = useRef(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const lastScrollYRef = useRef(0);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const nextUpdate = getNextScheduledUpdateTaipei(nowMs);
 
   // Silent auto-sync on first visit if empty & online
   useEffect(() => {
@@ -109,7 +118,7 @@ export const ExchangeView: React.FC = () => {
   };
 
   return (
-    <div className="pb-6">
+    <div className="pb-16">
       {/* Masthead */}
       <header
         className="sticky top-0 z-20 border-b"
@@ -121,13 +130,18 @@ export const ExchangeView: React.FC = () => {
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
-            <Landmark size={22} style={{ color: 'var(--primary)' }} />
-            <h1
-              className="title-large truncate"
-              style={{ color: 'var(--text-primary)' }}
-            >
-              交易所公告
-            </h1>
+            <Landmark size={22} className="shrink-0" style={{ color: 'var(--primary)' }} />
+            <div className="min-w-0">
+              <h1
+                className="title-large truncate"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                交易所公告
+              </h1>
+              <p className="label-small truncate" style={{ color: 'var(--text-muted)' }}>
+                下次更新 {nextUpdate.taipeiTimeOnly} TST（每日 230 次・80%上限）
+              </p>
+            </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-[6px]">

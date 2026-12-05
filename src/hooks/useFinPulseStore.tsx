@@ -8,10 +8,6 @@ import React, {
   useState,
 } from 'react';
 import {
-  calculateStorageOverview,
-  clearAllBookmarks,
-  clearCacheOnly,
-  deleteSourceAndCache,
   ensureDefaultSourcesSeeded,
   getAllArticles,
   getAllExchangeNotices,
@@ -20,15 +16,12 @@ import {
   pruneOldCacheGenerations,
   putArticle,
   putArticles,
-  putSource,
   putSources,
   replaceExchangeNotices,
-  restoreDefaultSources,
   trimExcessArticlesForSource,
 } from '../lib/db.ts';
-import { sha256Hex24 } from '../lib/hash.ts';
+import { CLIENT_DEFAULT_SOURCES } from '../lib/defaultSources.ts';
 import {
-  clampMaxArticlesPerSource,
   clampReaderFontScale,
   loadPreferences,
   savePreferences,
@@ -55,7 +48,6 @@ import type {
   SourceFilterOption,
   StaticExchangesSnapshot,
   StaticNewsSnapshot,
-  StorageOverviewStats,
   ThemeMode,
   UserPreferences,
 } from '../types/finpulse.ts';
@@ -64,6 +56,10 @@ export interface SessionExtractedContent {
   fullText: string;
   imageUrl: string | null;
 }
+
+const FIXED_MAX_ARTICLES_PER_SOURCE = 15;
+// 前端在線狀態自動刷新檢查間隔（對應 80% 排程之約 6 分鐘週期）
+const AUTO_SYNC_INTERVAL_MS = 6 * 60_000;
 
 interface FinPulseContextValue {
   isReady: boolean;
@@ -77,9 +73,8 @@ interface FinPulseContextValue {
   sources: NewsSource[];
   notices: ExchangeNotice[];
   exchangeStatuses: ExchangeSyncStatus[];
-  storageStats: StorageOverviewStats;
 
-  // Feed filters
+  // Feed filters (visitor browsing/filtering only)
   searchQuery: string;
   setSearchQuery: (q: string) => void;
   searchScope: FeedSearchScope;
@@ -144,26 +139,9 @@ interface FinPulseContextValue {
     article: NewsArticle,
   ) => Promise<{ fullText: string | null; imageUrl: string | null; error: string | null }>;
 
-  // Preferences & Sources mutations
-  addKeyword: (kw: string) => void;
-  removeKeyword: (kw: string) => void;
-  toggleWatchSource: (sourceId: string) => void;
-  toggleSourceEnabled: (sourceId: string) => Promise<void>;
-  setAllSourcesEnabled: (enabled: boolean) => Promise<void>;
-  saveSource: (input: {
-    existingId?: string;
-    name: string;
-    feedUrl: string;
-    category: string;
-  }) => Promise<void>;
-  deleteSource: (sourceId: string) => Promise<void>;
-  restoreSourcesToDefault: () => Promise<void>;
+  // Appearance & reader font scale (only user-editable display settings)
   setThemeMode: (mode: ThemeMode) => void;
   setReaderFontScale: (scale: number) => void;
-  setMaxArticlesPerSource: (val: number) => Promise<void>;
-  setAutoCrawlIntervalHours: (hours: 0 | 6 | 12 | 24) => void;
-  clearNewsCacheOnly: () => Promise<void>;
-  clearBookmarksAction: (deleteRecords: boolean) => Promise<void>;
 
   // Snackbar
   snackbarMessage: string | null;
@@ -171,16 +149,6 @@ interface FinPulseContextValue {
 }
 
 const FinPulseContext = createContext<FinPulseContextValue | null>(null);
-
-const EMPTY_STORAGE: StorageOverviewStats = {
-  totalBytes: 0,
-  cacheBytes: 0,
-  bookmarksBytes: 0,
-  cacheOnlyArticles: 0,
-  bookmarkedArticles: 0,
-  exchangeNoticesCount: 0,
-  totalArticles: 0,
-};
 
 export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isReady, setIsReady] = useState(false);
@@ -198,7 +166,6 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [sources, setSources] = useState<NewsSource[]>([]);
   const [notices, setNotices] = useState<ExchangeNotice[]>([]);
   const [exchangeStatuses, setExchangeStatuses] = useState<ExchangeSyncStatus[]>([]);
-  const [storageStats, setStorageStats] = useState<StorageOverviewStats>(EMPTY_STORAGE);
 
   // Feed filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -249,16 +216,14 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const refreshFromDb = useCallback(async () => {
-    const [nextArticles, nextSources, nextNotices, nextStats] = await Promise.all([
+    const [nextArticles, nextSources, nextNotices] = await Promise.all([
       getAllArticles(),
       getAllSources(),
       getAllExchangeNotices(),
-      calculateStorageOverview(),
     ]);
     setArticles(nextArticles);
     setSources(nextSources);
     setNotices(nextNotices);
-    setStorageStats(nextStats);
   }, []);
 
   const loadStaticNewsSnapshot = useCallback(
@@ -268,10 +233,6 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           cache: 'no-store',
         });
         if (!res.ok) return null;
-        const ct = res.headers.get('content-type') || '';
-        if (!ct.includes('json') && !ct.includes('text/plain')) {
-          // Some static servers serve .json with application/octet-stream, still try parsing
-        }
         const snap = (await res.json()) as StaticNewsSnapshot;
         if (!snap || !Array.isArray(snap.articles) || snap.articles.length === 0) {
           return null;
@@ -279,22 +240,17 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         await mergeCrawledArticles(snap.articles, currentGen);
         if (Array.isArray(snap.sources) && snap.sources.length > 0) {
           const existing = await getAllSources();
-          const existingMap = new Map(existing.map((s) => [s.id, s]));
           const mergedSources = existing.map((s) => {
             const snapSrc = snap.sources.find((item) => item.id === s.id);
-            if (!snapSrc) return s;
+            if (!snapSrc) return { ...s, isEnabled: true };
             return {
               ...s,
+              isEnabled: true,
               lastCrawledAt: snapSrc.lastCrawledAt ?? s.lastCrawledAt,
               lastArticleCount: snapSrc.lastArticleCount ?? s.lastArticleCount,
               lastError: snapSrc.lastError ?? s.lastError,
             };
           });
-          for (const snapSrc of snap.sources) {
-            if (!existingMap.has(snapSrc.id)) {
-              mergedSources.push(snapSrc);
-            }
-          }
           await putSources(mergedSources);
         }
         return snap;
@@ -332,8 +288,12 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     setIsCrawling(true);
     try {
-      const currentSources = await getAllSources();
       const currentPrefs = prefsRef.current;
+      // 永遠使用寫死且全部開啟的權威來源目錄
+      const authoritativeSources = CLIENT_DEFAULT_SOURCES.map((s) => ({
+        ...s,
+        isEnabled: true,
+      }));
 
       let usedStaticFallback = false;
       try {
@@ -341,8 +301,7 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            sources: currentSources,
-            maxArticlesPerSource: currentPrefs.maxArticlesPerSource,
+            maxArticlesPerSource: FIXED_MAX_ARTICLES_PER_SOURCE,
           }),
         });
 
@@ -354,12 +313,13 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           const allIncoming: NewsArticle[] = [];
           const resultMap = new Map(data.results.map((r) => [r.sourceId, r]));
 
-          const nextSources = currentSources.map((src) => {
+          const nextSources = authoritativeSources.map((src) => {
             const r = resultMap.get(src.id);
             if (!r) return src;
             allIncoming.push(...r.articles);
             return {
               ...src,
+              isEnabled: true,
               lastCrawledAt: data.completedAt,
               lastArticleCount: r.articles.length,
               lastError: r.error,
@@ -369,9 +329,7 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           await putSources(nextSources);
           await mergeCrawledArticles(allIncoming, currentPrefs.appLaunchGeneration);
           for (const src of nextSources) {
-            if (src.isEnabled) {
-              await trimExcessArticlesForSource(src.id, currentPrefs.maxArticlesPerSource);
-            }
+            await trimExcessArticlesForSource(src.id, FIXED_MAX_ARTICLES_PER_SOURCE);
           }
 
           updatePreferences({ lastCrawlTimestamp: data.completedAt });
@@ -392,7 +350,7 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (snap) {
           updatePreferences({ lastCrawlTimestamp: snap.updated_at || Date.now() });
           await refreshFromDb();
-          showSnackbar(`已同步靜態排程快照（${snap.articles.length} 篇新聞）`);
+          showSnackbar(`已同步最新排程新聞快照（${snap.articles.length} 篇）`);
         } else {
           showSnackbar('同步失敗，請稍後再試');
         }
@@ -438,7 +396,7 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           if (snap) {
             await refreshFromDb();
             if (!silent) {
-              showSnackbar(`已載入靜態交易所快照（${snap.notices.length} 則）`);
+              showSnackbar(`已載入最新交易所快照（${snap.notices.length} 則）`);
             }
           } else if (!silent) {
             showSnackbar('無法同步交易所公告');
@@ -481,7 +439,6 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       let existingArticles = await getAllArticles();
       let existingNotices = await getAllExchangeNotices();
 
-      // If fresh session (e.g. first visit on GitHub Pages or clean browser), bootstrap from static snapshots
       if (online && existingArticles.length === 0) {
         const snap = await loadStaticNewsSnapshot(currentPrefs.appLaunchGeneration);
         if (snap && currentPrefs.lastCrawlTimestamp === 0) {
@@ -502,12 +459,9 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         await refreshFromDb();
         setIsReady(true);
 
-        // Auto-crawl trigger if stale & interval > 0
         if (
           online &&
-          currentPrefs.autoCrawlIntervalHours > 0 &&
-          Date.now() - currentPrefs.lastCrawlTimestamp >=
-            currentPrefs.autoCrawlIntervalHours * 3_600_000
+          Date.now() - currentPrefs.lastCrawlTimestamp >= AUTO_SYNC_INTERVAL_MS
         ) {
           void crawlNewsNow();
         }
@@ -531,8 +485,7 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const p = prefsRef.current;
       if (
         navigator.onLine &&
-        p.autoCrawlIntervalHours > 0 &&
-        Date.now() - p.lastCrawlTimestamp >= p.autoCrawlIntervalHours * 3_600_000
+        Date.now() - p.lastCrawlTimestamp >= AUTO_SYNC_INTERVAL_MS
       ) {
         void crawlNewsNow();
       }
@@ -699,14 +652,11 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         name: s.name,
         category: s.category,
         count: sourceCountMap.get(s.id) ?? 0,
-        isEnabled: s.isEnabled,
       }))
-      .filter((s) => (s.isEnabled || s.count > 0))
       .filter((s) =>
         selectedCategories.length === 0 ? true : selectedCategories.includes(s.category),
       )
-      .sort((a, b) => b.count - a.count)
-      .map(({ id, name, category, count }) => ({ id, name, category, count }));
+      .sort((a, b) => b.count - a.count);
 
     const highlightTerms = Array.from(
       new Set([...parsedQuery.includedTerms, ...selectedKeywords]),
@@ -820,9 +770,8 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setPendingUnbookmarkArticle(article);
       } else {
         const updated = { ...article, isBookmarked: true };
-        void putArticle(updated).then(async () => {
+        void putArticle(updated).then(() => {
           setArticles((prev) => prev.map((a) => (a.id === article.id ? updated : a)));
-          setStorageStats(await calculateStorageOverview());
           showSnackbar('已加入收藏');
         });
       }
@@ -836,7 +785,6 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const updated = { ...target, isBookmarked: false };
     await putArticle(updated);
     setArticles((prev) => prev.map((a) => (a.id === target.id ? updated : a)));
-    setStorageStats(await calculateStorageOverview());
     setPendingUnbookmarkArticle(null);
     showSnackbar('已解除收藏並移回新聞暫存');
   }, [pendingUnbookmarkArticle, showSnackbar]);
@@ -881,7 +829,7 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           return {
             fullText: null,
             imageUrl: null,
-            error: '靜態託管模式不支援即時正文代理抽取，請點選「瀏覽器開啟原文」閱讀',
+            error: '靜態託管模式僅顯示標題與摘要，請點選「瀏覽器開啟原文」閱讀完整報導',
           };
         }
         const data = (await res.json()) as {
@@ -917,126 +865,6 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [],
   );
 
-  // Preferences & Sources mutations
-  const addKeyword = useCallback(
-    (kw: string) => {
-      const clean = kw.trim();
-      if (!clean) return;
-      if (preferences.keywords.includes(clean)) return;
-      updatePreferences({ keywords: [...preferences.keywords, clean] });
-    },
-    [preferences.keywords, updatePreferences],
-  );
-
-  const removeKeyword = useCallback(
-    (kw: string) => {
-      updatePreferences({
-        keywords: preferences.keywords.filter((k) => k !== kw),
-      });
-      setSelectedKeywords((prev) => prev.filter((k) => k !== kw));
-    },
-    [preferences.keywords, updatePreferences],
-  );
-
-  const toggleWatchSource = useCallback(
-    (sourceId: string) => {
-      const exists = preferences.watchedSourceIds.includes(sourceId);
-      const next = exists
-        ? preferences.watchedSourceIds.filter((id) => id !== sourceId)
-        : [...preferences.watchedSourceIds, sourceId];
-      updatePreferences({ watchedSourceIds: next });
-    },
-    [preferences.watchedSourceIds, updatePreferences],
-  );
-
-  const toggleSourceEnabled = useCallback(
-    async (sourceId: string) => {
-      const target = sources.find((s) => s.id === sourceId);
-      if (!target) return;
-      const updated = { ...target, isEnabled: !target.isEnabled };
-      await putSource(updated);
-      setSources((prev) => prev.map((s) => (s.id === sourceId ? updated : s)));
-    },
-    [sources],
-  );
-
-  const setAllSourcesEnabled = useCallback(
-    async (enabled: boolean) => {
-      const updated = sources.map((s) => ({ ...s, isEnabled: enabled }));
-      await putSources(updated);
-      setSources(updated);
-    },
-    [sources],
-  );
-
-  const saveSource = useCallback(
-    async (input: {
-      existingId?: string;
-      name: string;
-      feedUrl: string;
-      category: string;
-    }) => {
-      const cleanName = input.name.trim();
-      const cleanUrl = input.feedUrl.trim();
-      const cleanCategory = input.category.trim() || '自訂來源';
-      const parsed = new URL(cleanUrl);
-      const siteUrl = `${parsed.protocol}//${parsed.host}`;
-
-      if (input.existingId) {
-        const prev = sources.find((s) => s.id === input.existingId);
-        if (!prev) return;
-        const updated: NewsSource = {
-          ...prev,
-          name: cleanName,
-          feedUrl: cleanUrl,
-          siteUrl,
-          category: cleanCategory,
-        };
-        await putSource(updated);
-        setSources((list) => list.map((s) => (s.id === updated.id ? updated : s)));
-        showSnackbar('已更新新聞來源');
-      } else {
-        const hash = await sha256Hex24(cleanUrl);
-        const newId = `custom_${hash}`;
-        const created: NewsSource = {
-          id: newId,
-          name: cleanName,
-          feedUrl: cleanUrl,
-          siteUrl,
-          category: cleanCategory,
-          isEnabled: true,
-          isCustom: true,
-          lastCrawledAt: null,
-          lastArticleCount: 0,
-          lastError: null,
-        };
-        await putSource(created);
-        setSources((list) => [...list.filter((s) => s.id !== newId), created]);
-        showSnackbar('已新增自訂新聞來源');
-      }
-    },
-    [showSnackbar, sources],
-  );
-
-  const deleteSource = useCallback(
-    async (sourceId: string) => {
-      await deleteSourceAndCache(sourceId);
-      updatePreferences({
-        watchedSourceIds: preferences.watchedSourceIds.filter((id) => id !== sourceId),
-      });
-      setSelectedSourceIds((prev) => prev.filter((id) => id !== sourceId));
-      await refreshFromDb();
-      showSnackbar('已刪除來源並清理相關暫存');
-    },
-    [preferences.watchedSourceIds, refreshFromDb, showSnackbar, updatePreferences],
-  );
-
-  const restoreSourcesToDefault = useCallback(async () => {
-    const next = await restoreDefaultSources();
-    setSources(next);
-    showSnackbar('已還原預設新聞來源');
-  }, [showSnackbar]);
-
   const setThemeMode = useCallback(
     (mode: ThemeMode) => {
       updatePreferences({ themeMode: mode });
@@ -1051,42 +879,6 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     [updatePreferences],
   );
 
-  const setMaxArticlesPerSource = useCallback(
-    async (val: number) => {
-      const clamped = clampMaxArticlesPerSource(val);
-      updatePreferences({ maxArticlesPerSource: clamped });
-      const currentSources = await getAllSources();
-      for (const s of currentSources) {
-        await trimExcessArticlesForSource(s.id, clamped);
-      }
-      await refreshFromDb();
-      showSnackbar(`單一來源篇數上限已設為 ${clamped} 篇`);
-    },
-    [refreshFromDb, showSnackbar, updatePreferences],
-  );
-
-  const setAutoCrawlIntervalHours = useCallback(
-    (hours: 0 | 6 | 12 | 24) => {
-      updatePreferences({ autoCrawlIntervalHours: hours });
-    },
-    [updatePreferences],
-  );
-
-  const clearNewsCacheOnly = useCallback(async () => {
-    await clearCacheOnly();
-    await refreshFromDb();
-    showSnackbar('已清除新聞暫存（保留已收藏文章）');
-  }, [refreshFromDb, showSnackbar]);
-
-  const clearBookmarksAction = useCallback(
-    async (deleteRecords: boolean) => {
-      await clearAllBookmarks(deleteRecords);
-      await refreshFromDb();
-      showSnackbar(deleteRecords ? '已清空所有收藏新聞' : '已取消收藏並移回新聞暫存');
-    },
-    [refreshFromDb, showSnackbar],
-  );
-
   const value: FinPulseContextValue = {
     isReady,
     isOnline,
@@ -1098,7 +890,6 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     sources,
     notices,
     exchangeStatuses,
-    storageStats,
     searchQuery,
     setSearchQuery,
     searchScope,
@@ -1140,20 +931,8 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     pendingUnbookmarkArticle,
     getSessionExtracted,
     extractArticleContent,
-    addKeyword,
-    removeKeyword,
-    toggleWatchSource,
-    toggleSourceEnabled,
-    setAllSourcesEnabled,
-    saveSource,
-    deleteSource,
-    restoreSourcesToDefault,
     setThemeMode,
     setReaderFontScale,
-    setMaxArticlesPerSource,
-    setAutoCrawlIntervalHours,
-    clearNewsCacheOnly,
-    clearBookmarksAction,
     snackbarMessage,
     showSnackbar,
   };

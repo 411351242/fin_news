@@ -3,7 +3,6 @@ import type {
   ExchangeNotice,
   NewsArticle,
   NewsSource,
-  StorageOverviewStats,
   UserPreferences,
 } from '../types/finpulse.ts';
 import { CLIENT_CATALOG_VERSION, CLIENT_DEFAULT_SOURCES } from './defaultSources.ts';
@@ -52,7 +51,12 @@ export async function getAllArticles(): Promise<NewsArticle[]> {
 
 export async function getAllSources(): Promise<NewsSource[]> {
   const db = await getDb();
-  return db.getAll('news_sources');
+  const list = await db.getAll('news_sources');
+  // 寫死為全部開啟且僅保留管理員定義之來源
+  const catalogIds = new Set(CLIENT_DEFAULT_SOURCES.map((s) => s.id));
+  return list
+    .filter((s) => catalogIds.has(s.id))
+    .map((s) => ({ ...s, isEnabled: true, isCustom: false }));
 }
 
 export async function getAllExchangeNotices(): Promise<ExchangeNotice[]> {
@@ -76,35 +80,12 @@ export async function putArticles(articles: NewsArticle[]): Promise<void> {
   await tx.done;
 }
 
-export async function deleteArticle(id: string): Promise<void> {
-  const db = await getDb();
-  await db.delete('news_articles', id);
-}
-
-export async function putSource(source: NewsSource): Promise<void> {
-  const db = await getDb();
-  await db.put('news_sources', source);
-}
-
 export async function putSources(sources: NewsSource[]): Promise<void> {
   if (sources.length === 0) return;
   const db = await getDb();
   const tx = db.transaction('news_sources', 'readwrite');
   for (const s of sources) {
-    await tx.store.put(s);
-  }
-  await tx.done;
-}
-
-export async function deleteSourceAndCache(sourceId: string): Promise<void> {
-  const db = await getDb();
-  await db.delete('news_sources', sourceId);
-  const articles = await db.getAll('news_articles');
-  const tx = db.transaction('news_articles', 'readwrite');
-  for (const art of articles) {
-    if (art.sourceId === sourceId && !art.isBookmarked) {
-      await tx.store.delete(art.id);
-    }
+    await tx.store.put({ ...s, isEnabled: true, isCustom: false });
   }
   await tx.done;
 }
@@ -119,117 +100,60 @@ export async function replaceExchangeNotices(notices: ExchangeNotice[]): Promise
   await tx.done;
 }
 
-export async function clearCacheOnly(): Promise<void> {
-  const db = await getDb();
-  const articles = await db.getAll('news_articles');
-  const artTx = db.transaction('news_articles', 'readwrite');
-  for (const art of articles) {
-    if (!art.isBookmarked) {
-      await artTx.store.delete(art.id);
-    }
-  }
-  await artTx.done;
-  await db.clear('exchange_notices');
-}
-
-export async function clearAllBookmarks(deleteRecords: boolean): Promise<void> {
-  const db = await getDb();
-  const articles = await db.getAll('news_articles');
-  const tx = db.transaction('news_articles', 'readwrite');
-  for (const art of articles) {
-    if (art.isBookmarked) {
-      if (deleteRecords) {
-        await tx.store.delete(art.id);
-      } else {
-        await tx.store.put({ ...art, isBookmarked: false });
-      }
-    }
-  }
-  await tx.done;
-}
-
 export async function ensureDefaultSourcesSeeded(
   prefs: UserPreferences,
   updatePrefs: (next: Partial<UserPreferences>) => void,
 ): Promise<NewsSource[]> {
   const db = await getDb();
   const existingSources = await db.getAll('news_sources');
+  const existingMap = new Map(existingSources.map((s) => [s.id, s]));
 
-  if (prefs.sourceCatalogVersion < CLIENT_CATALOG_VERSION || existingSources.length === 0) {
-    if (prefs.sourceCatalogVersion < 3 || existingSources.length === 0) {
-      const customSources = existingSources.filter((s) => s.isCustom);
-      const tx = db.transaction('news_sources', 'readwrite');
-      await tx.store.clear();
-      for (const s of [...CLIENT_DEFAULT_SOURCES, ...customSources]) {
-        await tx.store.put(s);
-      }
-      await tx.done;
+  const needsReset =
+    prefs.sourceCatalogVersion < CLIENT_CATALOG_VERSION ||
+    existingSources.length !== CLIENT_DEFAULT_SOURCES.length ||
+    existingSources.some((s) => s.isCustom || !s.isEnabled);
 
-      const validIds = new Set([...CLIENT_DEFAULT_SOURCES, ...customSources].map((s) => s.id));
-      const allArts = await db.getAll('news_articles');
-      const artTx = db.transaction('news_articles', 'readwrite');
-      for (const art of allArts) {
-        if (!art.isBookmarked && !validIds.has(art.sourceId)) {
-          await artTx.store.delete(art.id);
-        }
-      }
-      await artTx.done;
-    } else if (prefs.sourceCatalogVersion === 3) {
-      const existingMap = new Map(existingSources.map((s) => [s.id, s]));
-      const tx = db.transaction('news_sources', 'readwrite');
-      for (const def of CLIENT_DEFAULT_SOURCES) {
-        const prev = existingMap.get(def.id);
-        if (prev) {
-          await tx.store.put({
-            ...prev,
-            name: def.name,
-            feedUrl: def.feedUrl,
-            siteUrl: def.siteUrl,
-            category: def.category,
-          });
-        } else {
-          await tx.store.put(def);
-        }
-      }
-      await tx.done;
+  if (needsReset) {
+    const tx = db.transaction('news_sources', 'readwrite');
+    await tx.store.clear();
+    for (const def of CLIENT_DEFAULT_SOURCES) {
+      const prev = existingMap.get(def.id);
+      await tx.store.put({
+        ...def,
+        isEnabled: true,
+        isCustom: false,
+        lastCrawledAt: prev?.lastCrawledAt ?? null,
+        lastArticleCount: prev?.lastArticleCount ?? 0,
+        lastError: prev?.lastError ?? null,
+      });
     }
+    await tx.done;
 
-    // Sync article sourceName to updated source catalog
-    const latestSources = await db.getAll('news_sources');
-    const sourceNameMap = new Map(latestSources.map((s) => [s.id, s.name]));
+    const validIds = new Set(CLIENT_DEFAULT_SOURCES.map((s) => s.id));
+    const sourceNameMap = new Map(CLIENT_DEFAULT_SOURCES.map((s) => [s.id, s.name]));
     const arts = await db.getAll('news_articles');
     const artTx = db.transaction('news_articles', 'readwrite');
     for (const art of arts) {
-      const nextName = sourceNameMap.get(art.sourceId);
-      if (nextName && nextName !== art.sourceName) {
-        await artTx.store.put({ ...art, sourceName: nextName });
+      if (!art.isBookmarked && !validIds.has(art.sourceId)) {
+        await artTx.store.delete(art.id);
+      } else {
+        const nextName = sourceNameMap.get(art.sourceId);
+        if (nextName && nextName !== art.sourceName) {
+          await artTx.store.put({ ...art, sourceName: nextName });
+        }
       }
     }
     await artTx.done;
 
-    updatePrefs({ sourceCatalogVersion: CLIENT_CATALOG_VERSION });
-    return latestSources;
-  }
-
-  return existingSources;
-}
-
-export async function restoreDefaultSources(): Promise<NewsSource[]> {
-  const db = await getDb();
-  const existing = await db.getAll('news_sources');
-  const existingMap = new Map(existing.map((s) => [s.id, s]));
-  const tx = db.transaction('news_sources', 'readwrite');
-  for (const def of CLIENT_DEFAULT_SOURCES) {
-    const prev = existingMap.get(def.id);
-    await tx.store.put({
-      ...def,
-      lastCrawledAt: prev?.lastCrawledAt ?? null,
-      lastArticleCount: prev?.lastArticleCount ?? 0,
-      lastError: prev?.lastError ?? null,
+    updatePrefs({
+      sourceCatalogVersion: CLIENT_CATALOG_VERSION,
+      keywords: [],
+      watchedSourceIds: [],
     });
+    return getAllSources();
   }
-  await tx.done;
-  return db.getAll('news_sources');
+
+  return getAllSources();
 }
 
 export async function pruneOldCacheGenerations(currentGen: number): Promise<void> {
@@ -285,43 +209,4 @@ export async function trimExcessArticlesForSource(
     await tx.store.delete(art.id);
   }
   await tx.done;
-}
-
-export async function calculateStorageOverview(): Promise<StorageOverviewStats> {
-  const db = await getDb();
-  const [articles, notices] = await Promise.all([
-    db.getAll('news_articles'),
-    db.getAll('exchange_notices'),
-  ]);
-  const encoder = new TextEncoder();
-
-  let cacheBytes = 0;
-  let bookmarksBytes = 0;
-  let cacheOnlyArticles = 0;
-  let bookmarkedArticles = 0;
-
-  for (const art of articles) {
-    const len = encoder.encode(JSON.stringify(art)).length;
-    if (art.isBookmarked) {
-      bookmarksBytes += len;
-      bookmarkedArticles += 1;
-    } else {
-      cacheBytes += len;
-      cacheOnlyArticles += 1;
-    }
-  }
-
-  for (const notice of notices) {
-    cacheBytes += encoder.encode(JSON.stringify(notice)).length;
-  }
-
-  return {
-    totalBytes: cacheBytes + bookmarksBytes,
-    cacheBytes,
-    bookmarksBytes,
-    cacheOnlyArticles,
-    bookmarkedArticles,
-    exchangeNoticesCount: notices.length,
-    totalArticles: articles.length,
-  };
 }

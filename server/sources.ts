@@ -1,7 +1,11 @@
 import type { NewsSource } from '../src/types/finpulse.ts';
 
-export const CATALOG_VERSION = 4;
+export const CATALOG_VERSION = 5;
 
+/**
+ * 所有新聞來源統一由網站管理員於此設定，並寫死為全部開啟（isEnabled: true）。
+ * 未來新增來源亦固定設為 isEnabled: true，不開放前端訪客修改。
+ */
 export const DEFAULT_SOURCES: NewsSource[] = [
   {
     id: 'cnyes_headline',
@@ -91,7 +95,7 @@ export const DEFAULT_SOURCES: NewsSource[] = [
     id: 'nyt_economy',
     name: '紐時 Eco',
     category: '總經快訊',
-    isEnabled: false,
+    isEnabled: true,
     isCustom: false,
     feedUrl: 'https://rss.nytimes.com/services/xml/rss/nyt/Economy.xml',
     siteUrl: 'https://www.nytimes.com/section/business/economy',
@@ -115,7 +119,7 @@ export const DEFAULT_SOURCES: NewsSource[] = [
     id: 'bloomberg_economics',
     name: '彭博 Eco(快)',
     category: '總經快訊',
-    isEnabled: false,
+    isEnabled: true,
     isCustom: false,
     feedUrl: 'https://feeds.bloomberg.com/economics/news.rss',
     siteUrl: 'https://www.bloomberg.com/economics',
@@ -139,7 +143,7 @@ export const DEFAULT_SOURCES: NewsSource[] = [
     id: 'ft_markets',
     name: 'FT市場(快)',
     category: '歐美市場',
-    isEnabled: false,
+    isEnabled: true,
     isCustom: false,
     feedUrl: 'https://www.ft.com/markets?format=rss',
     siteUrl: 'https://www.ft.com/markets',

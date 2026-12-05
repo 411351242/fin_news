@@ -11,14 +11,13 @@ export function createApiRouter() {
   router.post('/crawl', async (req, res) => {
     try {
       const body = req.body as {
-        sources?: NewsSource[];
         maxArticlesPerSource?: number;
       };
-      const inputSources = Array.isArray(body?.sources) && body.sources.length > 0
-        ? body.sources
-        : DEFAULT_SOURCES;
-      const limit = clampMaxArticles(body?.maxArticlesPerSource ?? 5);
-      const enabledSources = inputSources.filter((s) => s && s.isEnabled);
+      const limit = clampMaxArticles(body?.maxArticlesPerSource ?? 15);
+      const enabledSources: NewsSource[] = DEFAULT_SOURCES.map((s) => ({
+        ...s,
+        isEnabled: true,
+      }));
 
       const settled = await Promise.allSettled(
         enabledSources.map(async (src): Promise<CrawlSourceResult> => {
