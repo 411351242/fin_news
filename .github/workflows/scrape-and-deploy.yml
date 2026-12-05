@@ -1,0 +1,75 @@
+name: Scrape Financial News & Deploy GitHub Pages
+
+on:
+  schedule:
+    # 台灣時間 (UTC+8) 每日 06:00、12:00、18:00、00:00 自動執行（已減去 8 小時換算為 UTC）
+    # 注意：GitHub Actions cron 為盡力而為 (best-effort) 排程，尖峰時段可能延遲數分鐘至數十分鐘
+    - cron: '0 22,4,10,16 * * *'
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: finpulse-pages
+  cancel-in-progress: false
+
+jobs:
+  scrape-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run scheduled financial news & exchange scraper
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: npm run scrape
+
+      - name: Commit and push updated static data only when substantive changes occur
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: |
+          if [ -n "$(git status --porcelain public/data)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add public/data/
+            git commit -m "chore(data): update financial news & exchange snapshots [skip ci]"
+            git push
+          else
+            echo "No substantive data changes detected; skipping commit."
+          fi
+
+      - name: Build static site
+        run: npm run build
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./dist
+
+  deploy:
+    needs: scrape-and-build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

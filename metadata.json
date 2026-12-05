@@ -1,0 +1,6 @@
+{
+  "name": "財經快報 FinPulse",
+  "description": "自動化財經新聞聚合與台美交易所即時公告閱讀網站，支援 GitHub Actions 定期爬取、多詞與排除篩選、線上閱讀器及 GitHub Pages 靜態託管。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

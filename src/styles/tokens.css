@@ -1,0 +1,238 @@
+/* Sapphire Theme System — Default: Dark Mode */
+:root,
+[data-theme="dark"] {
+  --bg: #0C0E11;
+  --surface: #13161B;
+  --surface-lowest: #090B0D;
+  --surface-low: #12151A;
+  --surface-container: #171B22;
+  --surface-high: #1E232C;
+  --surface-highest: #262C37;
+  --surface-variant: #1D222B;
+  --outline: #2E3440;
+  --text-primary: #F2F4F7;
+  --text-muted: #9BA3B0;
+
+  --primary: #5B9BFF;
+  --on-primary: #081B3A;
+  --primary-container: #1B2D4B;
+  --on-primary-container: #D6E6FF;
+
+  --secondary: #E6A23C;
+  --on-secondary: #331D00;
+  --secondary-container: #2C2416;
+  --on-secondary-container: #FDE68A;
+
+  --tertiary: #38BDF8;
+  --on-tertiary: #06283D;
+  --tertiary-container: #152C3E;
+  --on-tertiary-container: #BAE6FD;
+
+  --bullish: #059669;
+  --error: #F87171;
+  --on-error: #450A0A;
+  --error-container: #93000A;
+  --on-error-container: #FFDAD6;
+}
+
+/* Light Mode (Paper #F4F5F7 Base & Indigo #1D4ED8 Accents) */
+[data-theme="light"] {
+  --bg: #F4F5F7;
+  --surface: #FFFFFF;
+  --surface-lowest: #FFFFFF;
+  --surface-low: #F8F9FA;
+  --surface-container: #F0F2F5;
+  --surface-high: #E9ECF0;
+  --surface-highest: #E1E5EB;
+  --surface-variant: #EAECEF;
+  --outline: #CED4DE;
+  --text-primary: #111318;
+  --text-muted: #525866;
+
+  --primary: #1D4ED8;
+  --on-primary: #FFFFFF;
+  --primary-container: #DBEAFE;
+  --on-primary-container: #1E3A8A;
+
+  --secondary: #B45309;
+  --on-secondary: #FFFFFF;
+  --secondary-container: #FEF3C7;
+  --on-secondary-container: #451A03;
+
+  --tertiary: #0369A1;
+  --on-tertiary: #FFFFFF;
+  --tertiary-container: #E0F2FE;
+  --on-tertiary-container: #0C4A6E;
+
+  --bullish: #059669;
+  --error: #DC2626;
+  --on-error: #FFFFFF;
+  --error-container: #FEE2E2;
+  --on-error-container: #991B1B;
+}
+
+:root {
+  --font-sans: 'Plus Jakarta Sans', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Noto Sans TC', ui-monospace, monospace;
+  --font-serif: 'Newsreader', 'Noto Serif TC', Georgia, serif;
+
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 28px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* 12-level Typographic Hierarchy */
+.display-small {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: 28px;
+  line-height: 36px;
+  letter-spacing: -0.3px;
+  text-wrap: balance;
+}
+
+.headline-medium {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: 22px;
+  line-height: 30px;
+  letter-spacing: 0;
+  text-wrap: balance;
+}
+
+.headline-small {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: 19px;
+  line-height: 26px;
+  letter-spacing: 0;
+}
+
+.title-large {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: 18px;
+  line-height: 25px;
+  letter-spacing: 0;
+}
+
+.title-medium {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 21px;
+  letter-spacing: 0;
+}
+
+.title-small {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: 0;
+}
+
+.body-large {
+  font-family: var(--font-sans);
+  font-weight: 400;
+  font-size: 15px;
+  line-height: 24px;
+  letter-spacing: 0;
+}
+
+.body-medium {
+  font-family: var(--font-sans);
+  font-weight: 400;
+  font-size: 13px;
+  line-height: 19px;
+  letter-spacing: 0;
+}
+
+.body-small {
+  font-family: var(--font-sans);
+  font-weight: 400;
+  font-size: 12px;
+  line-height: 17px;
+  letter-spacing: 0;
+}
+
+.label-large {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 18px;
+  letter-spacing: 0;
+}
+
+.label-medium {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 11px;
+  line-height: 15px;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.label-small {
+  font-family: var(--font-mono);
+  font-weight: 400;
+  font-size: 10px;
+  line-height: 14px;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Scrollbar hiding for clean horizontal chip rails */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Indeterminate progress bar animation */
+@keyframes finpulse-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+.finpulse-progress-bar {
+  animation: finpulse-indeterminate 1.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
