@@ -282,7 +282,7 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const crawlNewsNow = useCallback(async () => {
     if (isCrawling) return;
     if (!navigator.onLine) {
-      showSnackbar('目前處於離線模式，無法更新新聞');
+      showSnackbar('離線中，無法更新');
       return;
     }
 
@@ -335,9 +335,7 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           updatePreferences({ lastCrawlTimestamp: data.completedAt });
           await refreshFromDb();
           setIsStaticMode(false);
-          showSnackbar(
-            `已更新 ${data.totalFetched} 篇新聞（成功 ${data.succeededSources} 個來源）`,
-          );
+          showSnackbar(`已更新 ${data.totalFetched} 篇新聞`);
           return;
         }
       } catch {
@@ -350,9 +348,9 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (snap) {
           updatePreferences({ lastCrawlTimestamp: snap.updated_at || Date.now() });
           await refreshFromDb();
-          showSnackbar(`已同步最新排程新聞快照（${snap.articles.length} 篇）`);
+          showSnackbar(`已更新 ${snap.articles.length} 篇新聞`);
         } else {
-          showSnackbar('同步失敗，請稍後再試');
+          showSnackbar('更新失敗');
         }
       }
     } finally {
@@ -364,7 +362,7 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     async (silent = false) => {
       if (isSyncingExchanges) return;
       if (!navigator.onLine) {
-        if (!silent) showSnackbar('目前處於離線模式，無法同步交易所公告');
+        if (!silent) showSnackbar('離線中，無法同步');
         return;
       }
 
@@ -382,7 +380,7 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             setExchangeStatuses(data.statuses);
             await refreshFromDb();
             if (!silent) {
-              showSnackbar(`已同步 ${data.notices.length} 則台美交易所公告`);
+              showSnackbar(`已同步 ${data.notices.length} 則公告`);
             }
             return;
           }
@@ -396,10 +394,10 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           if (snap) {
             await refreshFromDb();
             if (!silent) {
-              showSnackbar(`已載入最新交易所快照（${snap.notices.length} 則）`);
+              showSnackbar(`已同步 ${snap.notices.length} 則公告`);
             }
           } else if (!silent) {
-            showSnackbar('無法同步交易所公告');
+            showSnackbar('同步失敗');
           }
         }
       } finally {
@@ -761,7 +759,7 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setArticles((prev) =>
       prev.map((a) => (updatedSet.has(a.id) ? { ...a, isRead: true } : a)),
     );
-    showSnackbar(`已將 ${unreadVisible.length} 篇新聞標為已讀`);
+    showSnackbar(`已標為已讀 (${unreadVisible.length})`);
   }, [feedState.items, showSnackbar]);
 
   const requestToggleBookmark = useCallback(
@@ -772,7 +770,7 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const updated = { ...article, isBookmarked: true };
         void putArticle(updated).then(() => {
           setArticles((prev) => prev.map((a) => (a.id === article.id ? updated : a)));
-          showSnackbar('已加入收藏');
+          showSnackbar('已收藏');
         });
       }
     },
@@ -786,7 +784,7 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     await putArticle(updated);
     setArticles((prev) => prev.map((a) => (a.id === target.id ? updated : a)));
     setPendingUnbookmarkArticle(null);
-    showSnackbar('已解除收藏並移回新聞暫存');
+    showSnackbar('已解除收藏');
   }, [pendingUnbookmarkArticle, showSnackbar]);
 
   const cancelUnbookmark = useCallback(() => {
@@ -816,7 +814,7 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return {
           fullText: null,
           imageUrl: null,
-          error: '目前為離線模式',
+          error: '離線模式',
         };
       }
 
@@ -829,7 +827,7 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           return {
             fullText: null,
             imageUrl: null,
-            error: '靜態託管模式僅顯示標題與摘要，請點選「瀏覽器開啟原文」閱讀完整報導',
+            error: '請點選下方「開啟原文」閱讀全文',
           };
         }
         const data = (await res.json()) as {
@@ -852,13 +850,13 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return {
           fullText: null,
           imageUrl: data.imageUrl ?? null,
-          error: data.error || '無法讀取原文內容',
+          error: data.error || '無法載入全文',
         };
       } catch {
         return {
           fullText: null,
           imageUrl: null,
-          error: '連線逾時或無法擷取原文',
+          error: '無法載入全文',
         };
       }
     },

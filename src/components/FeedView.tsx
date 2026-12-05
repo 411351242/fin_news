@@ -6,29 +6,18 @@ import {
   CheckCheck,
   ChevronDown,
   ChevronUp,
-  CloudOff,
   Globe,
-  Loader2,
   Mail,
   MailOpen,
   Newspaper,
-  RefreshCw,
   Search,
   SlidersHorizontal,
   Star,
   X,
 } from 'lucide-react';
 import { useFinPulseStore } from '../hooks/useFinPulseStore.tsx';
-import {
-  formatRelativeTime,
-  formatTaipeiDateTime,
-  formatTaipeiShort,
-} from '../lib/formatters.ts';
-import {
-  GITHUB_ACTIONS_MAX_DAILY_RUNS,
-  GITHUB_ACTIONS_TARGET_DAILY_RUNS,
-  getNextScheduledUpdateTaipei,
-} from '../lib/schedule.ts';
+import { formatRelativeTime, formatTaipeiShort } from '../lib/formatters.ts';
+import { getNextScheduledUpdateTaipei } from '../lib/schedule.ts';
 import type { ArticleDisplayItem } from '../types/finpulse.ts';
 import { HighlightText } from './HighlightText.tsx';
 
@@ -219,7 +208,6 @@ export const FeedView: React.FC = () => {
   const {
     isOnline,
     isCrawling,
-    isStaticMode,
     preferences,
     sources,
     searchQuery,
@@ -243,7 +231,6 @@ export const FeedView: React.FC = () => {
     clearSourceFilters,
     resetAllFeedFilters,
     feedState,
-    crawlNewsNow,
     markArticleRead,
     markAllVisibleRead,
     requestToggleBookmark,
@@ -321,12 +308,11 @@ export const FeedView: React.FC = () => {
             </h1>
             <p
               className="label-small truncate mt-0.5"
-              title={`已套用 GitHub Actions 最大排程頻率之 80%（每日 ${GITHUB_ACTIONS_TARGET_DAILY_RUNS} / ${GITHUB_ACTIONS_MAX_DAILY_RUNS} 次）｜下次預定更新：${nextUpdate.taipeiDateTime} TST`}
               style={{ color: 'var(--text-muted)' }}
             >
               {preferences.lastCrawlTimestamp > 0
-                ? `${formatRelativeTime(preferences.lastCrawlTimestamp)} (${formatTaipeiShort(preferences.lastCrawlTimestamp)} TST) ・ 下次 ${nextUpdate.taipeiTimeOnly} TST ・ ${items.length}/${totalCount} 則${isStaticMode ? ' ・ 靜態快照' : ''}`
-                : `尚未同步 ・ 下次更新 ${nextUpdate.taipeiTimeOnly} TST`}
+                ? `更新 ${formatTaipeiShort(preferences.lastCrawlTimestamp)} TST · 下次 ${nextUpdate.taipeiTimeOnly} TST · ${items.length}/${totalCount} 則`
+                : `尚未同步 · 下次 ${nextUpdate.taipeiTimeOnly} TST`}
             </p>
           </div>
 
@@ -375,35 +361,6 @@ export const FeedView: React.FC = () => {
               </span>
               {isHeaderExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
             </button>
-
-            {/* Update Button */}
-            <button
-              type="button"
-              disabled={!isOnline || isCrawling}
-              onClick={() => void crawlNewsNow()}
-              className="label-large inline-flex min-h-[48px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 py-2 transition-colors disabled:opacity-60"
-              style={{
-                backgroundColor: 'var(--primary)',
-                color: 'var(--on-primary)',
-              }}
-            >
-              {!isOnline ? (
-                <>
-                  <CloudOff size={16} />
-                  <span>離線</span>
-                </>
-              ) : isCrawling ? (
-                <>
-                  <Loader2 size={15} className="animate-spin" />
-                  <span>爬取中</span>
-                </>
-              ) : (
-                <>
-                  <RefreshCw size={16} />
-                  <span>更新</span>
-                </>
-              )}
-            </button>
           </div>
         </div>
 
@@ -441,7 +398,7 @@ export const FeedView: React.FC = () => {
                   : 'var(--text-muted)',
             }}
           >
-            <span>全部新聞 ({totalCount})</span>
+            <span>全部 ({totalCount})</span>
           </button>
 
           <button
@@ -458,7 +415,7 @@ export const FeedView: React.FC = () => {
             }}
           >
             {unreadOnly ? <Check size={15} /> : <Mail size={15} />}
-            <span>僅未讀 ({unreadCount})</span>
+            <span>未讀 ({unreadCount})</span>
           </button>
 
           {hasOwnerWatchlist && (
@@ -480,7 +437,7 @@ export const FeedView: React.FC = () => {
               }}
             >
               <Star size={15} />
-              <span>關注追蹤 ({watchlistMatchedCount})</span>
+              <span>關注 ({watchlistMatchedCount})</span>
             </button>
           )}
 
@@ -502,7 +459,7 @@ export const FeedView: React.FC = () => {
             }}
           >
             <Bookmark size={15} />
-            <span>已收藏 ({bookmarkedCount})</span>
+            <span>收藏 ({bookmarkedCount})</span>
           </button>
 
           {visibleUnreadCount > 0 && (
@@ -516,7 +473,7 @@ export const FeedView: React.FC = () => {
               }}
             >
               <CheckCheck size={15} />
-              <span>全部已讀 ({visibleUnreadCount})</span>
+              <span>標為已讀 ({visibleUnreadCount})</span>
             </button>
           )}
         </div>
@@ -534,7 +491,7 @@ export const FeedView: React.FC = () => {
               }}
             >
               <X size={12} />
-              <span>清除全部</span>
+              <span>清除</span>
             </button>
 
             {searchQuery.trim() && (
@@ -548,8 +505,8 @@ export const FeedView: React.FC = () => {
                 }}
               >
                 <span>
-                  搜尋:{searchQuery.trim()}
-                  {searchScope === 'TITLE_ONLY' ? '·僅標題' : ''}
+                  {searchQuery.trim()}
+                  {searchScope === 'TITLE_ONLY' ? ' (標題)' : ''}
                 </span>
                 <X size={12} />
               </button>
@@ -565,7 +522,7 @@ export const FeedView: React.FC = () => {
                   color: 'var(--on-secondary-container)',
                 }}
               >
-                <span>僅未讀</span>
+                <span>未讀</span>
                 <X size={12} />
               </button>
             )}
@@ -582,10 +539,10 @@ export const FeedView: React.FC = () => {
               >
                 <span>
                   {filterMode === 'WATCHLIST'
-                    ? '關注追蹤'
+                    ? '關注'
                     : filterMode === 'BOOKMARKED'
-                      ? '已收藏'
-                      : '新聞暫存'}
+                      ? '收藏'
+                      : '暫存'}
                 </span>
                 <X size={12} />
               </button>
@@ -602,7 +559,7 @@ export const FeedView: React.FC = () => {
                   color: 'var(--on-secondary-container)',
                 }}
               >
-                <span>分類:{cat}</span>
+                <span>{cat}</span>
                 <X size={12} />
               </button>
             ))}
@@ -682,7 +639,7 @@ export const FeedView: React.FC = () => {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="搜尋標題與內文（空白=多詞，-詞=排除）"
+                placeholder="搜尋（空白多詞 / -排除）"
                 className="body-medium h-[44px] w-full bg-transparent outline-none"
                 style={{ color: 'var(--text-primary)' }}
               />
@@ -702,9 +659,6 @@ export const FeedView: React.FC = () => {
             {/* Search Scope Row */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
-                <span className="body-small" style={{ color: 'var(--text-muted)' }}>
-                  搜尋範圍
-                </span>
                 <button
                   type="button"
                   onClick={() => setSearchScope('ALL_CONTENT')}
@@ -737,12 +691,12 @@ export const FeedView: React.FC = () => {
                         : 'var(--text-muted)',
                   }}
                 >
-                  僅搜標題
+                  僅標題
                 </button>
               </div>
               {searchQuery.trim() !== '' && (
                 <span className="label-medium" style={{ color: 'var(--primary)' }}>
-                  命中 {items.length} 則
+                  {items.length} 則
                 </span>
               )}
             </div>
@@ -760,7 +714,7 @@ export const FeedView: React.FC = () => {
                       color: 'var(--text-primary)',
                     }}
                   >
-                    全部關鍵字
+                    全部
                   </button>
                 )}
 
@@ -776,7 +730,7 @@ export const FeedView: React.FC = () => {
                       color: 'var(--on-primary-container)',
                     }}
                   >
-                    匹配：{keywordMatchMode === 'ANY' ? '任一符合' : '同時包含'}
+                    {keywordMatchMode === 'ANY' ? '任一符合' : '同時包含'}
                   </button>
                 )}
 
@@ -855,7 +809,7 @@ export const FeedView: React.FC = () => {
                 }}
               >
                 <Globe size={15} />
-                <span>全部來源</span>
+                <span>全部</span>
               </button>
 
               {availableSources.map((src) => {
@@ -883,20 +837,6 @@ export const FeedView: React.FC = () => {
                 );
               })}
             </div>
-
-            {/* Taiwan Schedule Info Bar */}
-            <div
-              className="label-small rounded-[8px] px-2.5 py-1.5"
-              style={{
-                backgroundColor: 'var(--surface-container)',
-                color: 'var(--text-muted)',
-              }}
-            >
-              排程頻率：GitHub Actions 最大限制之 80%（每日 {GITHUB_ACTIONS_TARGET_DAILY_RUNS} / {GITHUB_ACTIONS_MAX_DAILY_RUNS} 次）・下次預定更新：{nextUpdate.taipeiDateTime} TST（約 {nextUpdate.minutesUntil} 分鐘後）
-              {preferences.lastCrawlTimestamp > 0
-                ? ` ・ 上次更新：${formatTaipeiDateTime(preferences.lastCrawlTimestamp)} TST`
-                : ''}
-            </div>
           </div>
         )}
       </header>
@@ -910,7 +850,7 @@ export const FeedView: React.FC = () => {
             color: 'var(--on-secondary-container)',
           }}
         >
-          離線模式・目前僅可瀏覽已暫存的新聞標題與摘要
+          離線・僅供瀏覽暫存內容
         </div>
       )}
 
@@ -920,10 +860,10 @@ export const FeedView: React.FC = () => {
           <Newspaper size={36} style={{ color: 'var(--text-muted)' }} />
           <p className="title-medium mt-3" style={{ color: 'var(--text-primary)' }}>
             {isCrawling
-              ? '正在同步新聞…'
+              ? '同步中…'
               : activeFilterCount > 0
-                ? '沒有符合條件的新聞'
-                : '尚未有新聞資料'}
+                ? '無符合新聞'
+                : '尚無新聞'}
           </p>
           {!isCrawling && activeFilterCount > 0 && (
             <button
@@ -936,19 +876,6 @@ export const FeedView: React.FC = () => {
               }}
             >
               重設篩選
-            </button>
-          )}
-          {!isCrawling && activeFilterCount === 0 && (
-            <button
-              type="button"
-              onClick={() => void crawlNewsNow()}
-              className="label-large mt-4 min-h-[48px] rounded-[10px] px-5"
-              style={{
-                backgroundColor: 'var(--primary)',
-                color: 'var(--on-primary)',
-              }}
-            >
-              立即同步
             </button>
           )}
         </div>

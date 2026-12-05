@@ -81,6 +81,29 @@ const AppShell: React.FC = () => {
               </NavLink>
             );
           })}
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={isDark}
+            aria-label={isDark ? '切換為明亮顯示風格' : '切換為深暗顯示風格'}
+            title={isDark ? '顯示風格：深暗（點擊切換為明亮）' : '顯示風格：明亮（點擊切換為深暗）'}
+            onClick={() => setThemeMode(isDark ? 'light' : 'dark')}
+            className="mt-auto flex min-h-[56px] w-[68px] flex-col items-center justify-center gap-1 rounded-[12px] px-1 py-1.5 text-center transition-colors hover:opacity-90"
+            style={{
+              backgroundColor: 'var(--surface-container)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            {isDark ? (
+              <Moon size={20} style={{ color: 'var(--primary)' }} />
+            ) : (
+              <Sun size={20} style={{ color: 'var(--secondary)' }} />
+            )}
+            <span className="label-small leading-tight">
+              {isDark ? '深暗' : '明亮'}
+            </span>
+          </button>
         </aside>
       )}
 
@@ -133,7 +156,7 @@ const AppShell: React.FC = () => {
         </nav>
       )}
 
-      {/* Corner Theme Switcher (visible in bottom-right corner on every page) */}
+      {/* Fallback Theme Switcher when NavigationRail aside is hidden (mobile <600px or /article/:id) */}
       <button
         type="button"
         role="switch"
@@ -143,7 +166,7 @@ const AppShell: React.FC = () => {
         onClick={() => setThemeMode(isDark ? 'light' : 'dark')}
         className={`fixed z-40 inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3 shadow-md transition-transform hover:scale-[1.03] active:scale-[0.98] ${
           !isReaderRoute
-            ? 'bottom-[74px] right-3 min-[600px]:bottom-5 min-[600px]:right-5'
+            ? 'bottom-[74px] right-3 min-[600px]:hidden'
             : 'bottom-4 right-4'
         }`}
         style={{
@@ -200,8 +223,7 @@ const AppShell: React.FC = () => {
               解除收藏
             </h2>
             <p className="body-medium mt-2" style={{ color: 'var(--text-muted)' }}>
-              解除收藏「{pendingUnbookmarkArticle.title}
-              」後將移回「新聞暫存」，未來將隨前兩次開啟網頁的生命週期自動釋出。
+              確定解除收藏「{pendingUnbookmarkArticle.title}」？
             </p>
             <div className="mt-5 flex justify-end gap-2">
               <button

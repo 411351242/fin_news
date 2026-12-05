@@ -91,7 +91,7 @@ export const ReaderView: React.FC = () => {
     setExtractionError(null);
 
     if (!navigator.onLine) {
-      setExtractionError('目前為離線模式');
+      setExtractionError('離線模式');
       return;
     }
 
@@ -163,7 +163,7 @@ export const ReaderView: React.FC = () => {
             color: 'var(--on-primary)',
           }}
         >
-          返回新聞總覽
+          返回
         </button>
       </div>
     );
@@ -212,10 +212,10 @@ export const ReaderView: React.FC = () => {
       ? dragOffsetX > 0
         ? previousArticleId
           ? '上一篇'
-          : '已是最前一篇'
+          : '第一篇'
         : nextArticleId
           ? '下一篇'
-          : '已是最後一篇'
+          : '最後一篇'
       : null;
 
   const fontScale = preferences.readerFontScale;
@@ -315,7 +315,7 @@ export const ReaderView: React.FC = () => {
             }}
           >
             <span className="label-large" style={{ color: 'var(--text-muted)' }}>
-              閱讀字級
+              字級
             </span>
             <div className="flex items-center gap-2">
               {FONT_PRESETS.map((preset) => {
@@ -390,7 +390,7 @@ export const ReaderView: React.FC = () => {
                 color: 'var(--on-secondary-container)',
               }}
             >
-              離線摘要模式
+              離線摘要
             </span>
           )}
           {isExtracting && (
@@ -399,7 +399,7 @@ export const ReaderView: React.FC = () => {
               style={{ color: 'var(--primary)' }}
             >
               <Loader2 size={13} className="animate-spin" />
-              <span>正在抽取正文…</span>
+              <span>載入中…</span>
             </span>
           )}
         </div>
@@ -475,7 +475,7 @@ export const ReaderView: React.FC = () => {
               color: 'var(--text-muted)',
             }}
           >
-            僅顯示摘要（{extractionError}）
+            {extractionError}
           </div>
         )}
 
@@ -492,7 +492,7 @@ export const ReaderView: React.FC = () => {
           }}
         >
           <ExternalLink size={16} />
-          <span>瀏覽器開啟原文</span>
+          <span>開啟原文</span>
         </a>
 
         {/* Previous / Next Navigation Controls */}

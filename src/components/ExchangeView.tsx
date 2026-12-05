@@ -2,11 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
-  CloudOff,
   ExternalLink,
   Landmark,
-  Loader2,
-  RefreshCw,
   Search,
   SlidersHorizontal,
   X,
@@ -20,7 +17,6 @@ import { HighlightText, sanitizeExternalHref } from './HighlightText.tsx';
 export const ExchangeView: React.FC = () => {
   const {
     isReady,
-    isOnline,
     isSyncingExchanges,
     notices,
     exchangeStatuses,
@@ -129,19 +125,16 @@ export const ExchangeView: React.FC = () => {
         }}
       >
         <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <Landmark size={22} className="shrink-0" style={{ color: 'var(--primary)' }} />
-            <div className="min-w-0">
-              <h1
-                className="title-large truncate"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                交易所公告
-              </h1>
-              <p className="label-small truncate" style={{ color: 'var(--text-muted)' }}>
-                下次更新 {nextUpdate.taipeiTimeOnly} TST（每日 230 次・80%上限）
-              </p>
-            </div>
+          <div className="min-w-0 flex-1">
+            <h1
+              className="title-large truncate"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              交易所公告
+            </h1>
+            <p className="label-small truncate" style={{ color: 'var(--text-muted)' }}>
+              下次 {nextUpdate.taipeiTimeOnly} TST
+            </p>
           </div>
 
           <div className="flex shrink-0 items-center gap-[6px]">
@@ -188,34 +181,6 @@ export const ExchangeView: React.FC = () => {
                     : '篩選'}
               </span>
               {isHeaderExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-            </button>
-
-            <button
-              type="button"
-              disabled={!isOnline || isSyncingExchanges}
-              onClick={() => void syncExchangeNoticesNow(false)}
-              className="label-large inline-flex min-h-[48px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[10px] px-3 py-2 disabled:opacity-60"
-              style={{
-                backgroundColor: 'var(--primary)',
-                color: 'var(--on-primary)',
-              }}
-            >
-              {!isOnline ? (
-                <>
-                  <CloudOff size={16} />
-                  <span>離線</span>
-                </>
-              ) : isSyncingExchanges ? (
-                <>
-                  <Loader2 size={15} className="animate-spin" />
-                  <span>同步中</span>
-                </>
-              ) : (
-                <>
-                  <RefreshCw size={16} />
-                  <span>同步當日</span>
-                </>
-              )}
             </button>
           </div>
         </div>
@@ -301,7 +266,7 @@ export const ExchangeView: React.FC = () => {
               }}
             >
               <X size={12} />
-              <span>清除全部</span>
+              <span>清除</span>
             </button>
 
             {exchangeSearchQuery.trim() && (
@@ -314,7 +279,7 @@ export const ExchangeView: React.FC = () => {
                   color: 'var(--on-secondary-container)',
                 }}
               >
-                <span>搜尋:{exchangeSearchQuery.trim()}</span>
+                <span>{exchangeSearchQuery.trim()}</span>
                 <X size={12} />
               </button>
             )}
@@ -347,8 +312,8 @@ export const ExchangeView: React.FC = () => {
               >
                 <span>
                   {exchangeCategoryFilter === 'MARKET_NOTICE'
-                    ? '市場/停牌公告'
-                    : '公司重大訊息'}
+                    ? '市場公告'
+                    : '重大訊息'}
                 </span>
                 <X size={12} />
               </button>
@@ -390,7 +355,7 @@ export const ExchangeView: React.FC = () => {
                   </span>
                 </div>
                 <span className="label-small" style={{ color: 'var(--text-muted)' }}>
-                  當日彙整
+                  台美彙整
                 </span>
               </button>
 
@@ -416,7 +381,7 @@ export const ExchangeView: React.FC = () => {
                   </span>
                 </div>
                 <span className="label-small" style={{ color: 'var(--text-muted)' }}>
-                  交易日 {latestDates.TW}
+                  {latestDates.TW}
                 </span>
               </button>
 
@@ -442,7 +407,7 @@ export const ExchangeView: React.FC = () => {
                   </span>
                 </div>
                 <span className="label-small" style={{ color: 'var(--text-muted)' }}>
-                  交易日 {latestDates.NYSE}
+                  {latestDates.NYSE}
                 </span>
               </button>
 
@@ -468,7 +433,7 @@ export const ExchangeView: React.FC = () => {
                   </span>
                 </div>
                 <span className="label-small" style={{ color: 'var(--text-muted)' }}>
-                  交易日 {latestDates.NASDAQ}
+                  {latestDates.NASDAQ}
                 </span>
               </button>
             </div>
@@ -487,7 +452,7 @@ export const ExchangeView: React.FC = () => {
                 type="text"
                 value={exchangeSearchQuery}
                 onChange={(e) => setExchangeSearchQuery(e.target.value)}
-                placeholder="搜尋代碼、公司或公告（空白=多詞，-詞=排除）…"
+                placeholder="搜尋代碼、公司或公告（-詞排除）"
                 className="body-medium h-[44px] w-full bg-transparent outline-none"
                 style={{ color: 'var(--text-primary)' }}
               />
@@ -507,9 +472,9 @@ export const ExchangeView: React.FC = () => {
             {/* Notice Category Chips */}
             <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
               {[
-                { id: 'ALL', label: '全部類型' },
-                { id: 'MARKET_NOTICE', label: '市場/停牌公告' },
-                { id: 'COMPANY_DISCLOSURE', label: '公司重大訊息' },
+                { id: 'ALL', label: '全部' },
+                { id: 'MARKET_NOTICE', label: '市場公告' },
+                { id: 'COMPANY_DISCLOSURE', label: '重大訊息' },
               ].map((cat) => {
                 const active = exchangeCategoryFilter === cat.id;
                 return (
@@ -559,10 +524,10 @@ export const ExchangeView: React.FC = () => {
           <Landmark size={36} style={{ color: 'var(--text-muted)' }} />
           <p className="title-medium mt-3" style={{ color: 'var(--text-primary)' }}>
             {isSyncingExchanges
-              ? '正在同步台美交易所當日公告…'
+              ? '同步中…'
               : activeFilterCount > 0
-                ? '沒有符合條件的交易所公告'
-                : '尚未有交易所公告資料'}
+                ? '無符合公告'
+                : '尚無公告'}
           </p>
           {!isSyncingExchanges && activeFilterCount > 0 && (
             <button
@@ -670,7 +635,7 @@ export const ExchangeView: React.FC = () => {
                   />
                 </h3>
                 <p className="body-small mt-1 truncate" style={{ color: 'var(--text-muted)' }}>
-                  {notice.companyOrIssuer} ・ 台時 {formatTaipeiShort(notice.publishedAt)}
+                  {notice.companyOrIssuer} · {formatTaipeiShort(notice.publishedAt)} TST
                 </p>
 
                 {notice.detail && notice.detail !== notice.title && (
@@ -759,12 +724,11 @@ export const ExchangeView: React.FC = () => {
                 color: 'var(--text-muted)',
               }}
             >
-              <div>發行／公司：{selectedNotice.companyOrIssuer}</div>
+              <div>發行：{selectedNotice.companyOrIssuer}</div>
               <div>
-                交易所日期：{selectedNotice.exchangeDateKey}（當地{' '}
-                {selectedNotice.localTimeLabel}）
+                當地：{selectedNotice.exchangeDateKey} {selectedNotice.localTimeLabel}
               </div>
-              <div>台灣時間：{formatTaipeiDateTime(selectedNotice.publishedAt)}</div>
+              <div>台灣：{formatTaipeiDateTime(selectedNotice.publishedAt)} TST</div>
             </div>
 
             <p
@@ -785,7 +749,7 @@ export const ExchangeView: React.FC = () => {
               }}
             >
               <ExternalLink size={16} />
-              <span>開啟官方原始公告</span>
+              <span>開啟原始公告</span>
             </a>
           </div>
         </div>
