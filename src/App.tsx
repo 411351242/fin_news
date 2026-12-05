@@ -43,7 +43,7 @@ const AppShell: React.FC = () => {
 
   return (
     <div
-      className="min-h-screen"
+      className="min-h-dvh w-full"
       style={{
         backgroundColor: 'var(--bg)',
         color: 'var(--text-primary)',
@@ -111,11 +111,11 @@ const AppShell: React.FC = () => {
       <div
         className={
           !isReaderRoute
-            ? 'pb-[72px] min-[600px]:pb-0 min-[600px]:pl-[80px]'
-            : ''
+            ? 'w-full pb-[72px] min-[600px]:pb-0 min-[600px]:pl-[80px]'
+            : 'w-full'
         }
       >
-        <div className="mx-auto w-full max-w-[1100px]">
+        <div className="w-full min-w-0">
           <Routes>
             <Route path="/" element={<FeedView />} />
             <Route path="/exchanges" element={<ExchangeView />} />
@@ -201,7 +201,9 @@ const AppShell: React.FC = () => {
             border: '0.8px solid var(--outline)',
           }}
         >
-          <span className="body-medium whitespace-nowrap">{snackbarMessage}</span>
+          <span className="body-medium block max-w-[calc(100vw-2rem)] text-center">
+            {snackbarMessage}
+          </span>
         </div>
       )}
 
@@ -213,7 +215,7 @@ const AppShell: React.FC = () => {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-[22px] p-5 shadow-xl"
+            className="max-h-[88dvh] w-full max-w-[min(92vw,400px)] overflow-y-auto rounded-[22px] p-5 shadow-xl"
             style={{
               backgroundColor: 'var(--surface)',
               border: '1px solid var(--outline)',

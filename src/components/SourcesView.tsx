@@ -25,7 +25,7 @@ export const SourcesView: React.FC = () => {
   const nextUpdate = getNextScheduledUpdateTaipei(nowMs);
 
   return (
-    <div className="space-y-4 px-3 py-4 pb-20">
+    <div className="space-y-4 px-3 py-4 pb-20 sm:px-5 lg:px-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="headline-medium" style={{ color: 'var(--text-primary)' }}>
           新聞來源 ({sources.length})
@@ -54,7 +54,12 @@ export const SourcesView: React.FC = () => {
       </section>
 
       {/* Read-only Source List */}
-      <section className="grid gap-2.5 sm:grid-cols-2">
+      <section
+        className="grid gap-2.5 sm:gap-3"
+        style={{
+          gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 310px), 1fr))',
+        }}
+      >
         {sources.map((src) => {
           const host = extractHostname(src.siteUrl);
           let statusText = '待同步';

@@ -166,7 +166,7 @@ const NewsArticleCard: React.FC<ArticleCardProps> = ({
             loading="lazy"
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
-            className="h-[68px] w-[68px] shrink-0 rounded-[10px] object-cover"
+            className="aspect-square w-[clamp(60px,6.5vw,80px)] shrink-0 rounded-[10px] object-cover"
           />
         )}
       </div>
@@ -291,11 +291,10 @@ export const FeedView: React.FC = () => {
     <div className="pb-16">
       {/* Sticky Masthead */}
       <header
-        className="sticky top-0 z-20 border-b"
+        className="sticky top-0 z-20 border-b px-3.5 py-2 sm:px-5 lg:px-6"
         style={{
           backgroundColor: 'var(--surface)',
           borderColor: 'color-mix(in srgb, var(--outline) 35%, transparent)',
-          padding: '8px 14px',
         }}
       >
         <div className="flex items-center justify-between gap-2">
@@ -881,9 +880,9 @@ export const FeedView: React.FC = () => {
         </div>
       ) : (
         <div
-          className="grid gap-x-[10px] gap-y-[8px] px-[12px] py-[10px]"
+          className="grid gap-2.5 px-3 py-2.5 sm:gap-3 sm:px-5 lg:px-6"
           style={{
-            gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 310px), 1fr))',
           }}
         >
           {items.map((item) => (

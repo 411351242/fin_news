@@ -222,7 +222,7 @@ export const ReaderView: React.FC = () => {
 
   return (
     <div
-      className="min-h-screen pb-12"
+      className="min-h-dvh w-full pb-12"
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
@@ -235,7 +235,7 @@ export const ReaderView: React.FC = () => {
           borderColor: 'color-mix(in srgb, var(--outline) 35%, transparent)',
         }}
       >
-        <div className="mx-auto flex max-w-[840px] items-center justify-between gap-2 px-3 py-1.5">
+        <div className="mx-auto flex w-full max-w-[clamp(760px,78vw,1280px)] items-center justify-between gap-2 px-3 py-1.5 sm:px-5">
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
@@ -308,7 +308,7 @@ export const ReaderView: React.FC = () => {
         {/* ReaderFontSizeBar */}
         {showFontBar && (
           <div
-            className="mx-auto flex max-w-[840px] items-center justify-between gap-2 border-t px-4 py-2"
+            className="mx-auto flex w-full max-w-[clamp(760px,78vw,1280px)] items-center justify-between gap-2 border-t px-4 py-2 sm:px-5"
             style={{
               borderColor: 'color-mix(in srgb, var(--outline) 30%, transparent)',
               backgroundColor: 'var(--surface-container)',
@@ -361,9 +361,8 @@ export const ReaderView: React.FC = () => {
 
       {/* Article Body */}
       <main
-        className="mx-auto max-w-[760px]"
+        className="mx-auto w-full max-w-[clamp(720px,72vw,1160px)] px-4 py-3 sm:px-6 sm:py-5"
         style={{
-          padding: '12px 18px',
           transform: `translateX(${dragOffsetX * 0.35}px)`,
           transition: dragOffsetX === 0 ? 'transform 180ms ease-out' : 'none',
         }}
@@ -408,8 +407,8 @@ export const ReaderView: React.FC = () => {
         <h1
           className="mt-3 font-bold"
           style={{
-            fontSize: `${22 * fontScale}px`,
-            lineHeight: `${30 * fontScale}px`,
+            fontSize: `calc(clamp(20px, 1.4vw + 14px, 28px) * ${fontScale})`,
+            lineHeight: 1.35,
             color: 'var(--text-primary)',
             textWrap: 'balance',
           }}
@@ -442,7 +441,7 @@ export const ReaderView: React.FC = () => {
             alt={article.title}
             referrerPolicy="no-referrer"
             onError={() => setCoverFailed(true)}
-            className="mt-4 h-[200px] w-full rounded-[16px] object-cover"
+            className="mt-4 aspect-[16/9] max-h-[45dvh] w-full rounded-[16px] object-cover"
           />
         )}
 
@@ -456,8 +455,8 @@ export const ReaderView: React.FC = () => {
               <p
                 key={idx}
                 style={{
-                  fontSize: `${15 * fontScale}px`,
-                  lineHeight: `${24 * fontScale}px`,
+                  fontSize: `calc(clamp(15px, 0.35vw + 13.5px, 18px) * ${fontScale})`,
+                  lineHeight: 1.6,
                   color: 'var(--text-primary)',
                 }}
               >

@@ -117,11 +117,10 @@ export const ExchangeView: React.FC = () => {
     <div className="pb-16">
       {/* Masthead */}
       <header
-        className="sticky top-0 z-20 border-b"
+        className="sticky top-0 z-20 border-b px-3.5 py-2 sm:px-5 lg:px-6"
         style={{
           backgroundColor: 'var(--surface)',
           borderColor: 'color-mix(in srgb, var(--outline) 35%, transparent)',
-          padding: '8px 14px',
         }}
       >
         <div className="flex items-center justify-between gap-2">
@@ -545,9 +544,9 @@ export const ExchangeView: React.FC = () => {
         </div>
       ) : (
         <div
-          className="grid gap-x-[10px] gap-y-[8px] px-[12px] py-[10px]"
+          className="grid gap-2.5 px-3 py-2.5 sm:gap-3 sm:px-5 lg:px-6"
           style={{
-            gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 310px), 1fr))',
           }}
         >
           {filteredNotices.map((notice) => {
@@ -660,7 +659,7 @@ export const ExchangeView: React.FC = () => {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-[22px] p-5 shadow-xl"
+            className="max-h-[88dvh] w-full max-w-[min(92vw,560px)] overflow-y-auto rounded-[22px] p-5 shadow-xl"
             style={{
               backgroundColor: 'var(--surface)',
               border: '1px solid var(--outline)',
