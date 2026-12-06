@@ -240,22 +240,30 @@ export const FeedView: React.FC = () => {
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const lastScrollYRef = useRef<number>(0);
+  const openScrollYRef = useRef<number>(0);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
 
-  // Auto-collapse expanded header when scrolling down > 36px
+  // Reset baseline scroll offset when filter panel opens; only collapse after intentional downward scroll
   useEffect(() => {
+    if (!isHeaderExpanded) return;
+    openScrollYRef.current = window.scrollY;
+
     const handleScroll = () => {
       const currentY = window.scrollY;
-      if (isHeaderExpanded && currentY - lastScrollYRef.current > 36) {
-        searchInputRef.current?.blur();
+      if (currentY < openScrollYRef.current) {
+        openScrollYRef.current = currentY;
+        return;
+      }
+      if (
+        document.activeElement !== searchInputRef.current &&
+        currentY - openScrollYRef.current > 180
+      ) {
         setIsHeaderExpanded(false);
       }
-      lastScrollYRef.current = currentY;
     };
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
@@ -291,7 +299,7 @@ export const FeedView: React.FC = () => {
     <div className="pb-16">
       {/* Sticky Masthead */}
       <header
-        className="sticky top-0 z-20 border-b px-3.5 py-2 sm:px-5 lg:px-6"
+        className="sticky top-0 z-30 border-b px-3.5 py-2 sm:px-5 lg:px-6"
         style={{
           backgroundColor: 'var(--surface)',
           borderColor: 'color-mix(in srgb, var(--outline) 35%, transparent)',
@@ -619,7 +627,7 @@ export const FeedView: React.FC = () => {
         {/* Collapsible Advanced Search & Multi-Select Panel */}
         {isHeaderExpanded && (
           <div
-            className="mt-2.5 space-y-2 border-t pt-2.5"
+            className="mt-2.5 max-h-[calc(100dvh-140px)] space-y-2 overflow-y-auto border-t pt-2.5"
             style={{
               borderColor: 'color-mix(in srgb, var(--outline) 35%, transparent)',
             }}

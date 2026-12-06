@@ -38,7 +38,7 @@ export const ExchangeView: React.FC = () => {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const hasAutoSyncedRef = useRef(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const lastScrollYRef = useRef(0);
+  const openScrollYRef = useRef(0);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
@@ -56,15 +56,23 @@ export const ExchangeView: React.FC = () => {
     }
   }, [isReady, notices.length, syncExchangeNoticesNow]);
 
-  // Auto-collapse on scroll down > 36px
+  // Reset baseline scroll offset when filter panel opens; only collapse after intentional downward scroll
   useEffect(() => {
+    if (!isHeaderExpanded) return;
+    openScrollYRef.current = window.scrollY;
+
     const handleScroll = () => {
       const y = window.scrollY;
-      if (isHeaderExpanded && y - lastScrollYRef.current > 36) {
-        searchInputRef.current?.blur();
+      if (y < openScrollYRef.current) {
+        openScrollYRef.current = y;
+        return;
+      }
+      if (
+        document.activeElement !== searchInputRef.current &&
+        y - openScrollYRef.current > 180
+      ) {
         setIsHeaderExpanded(false);
       }
-      lastScrollYRef.current = y;
     };
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
@@ -117,7 +125,7 @@ export const ExchangeView: React.FC = () => {
     <div className="pb-16">
       {/* Masthead */}
       <header
-        className="sticky top-0 z-20 border-b px-3.5 py-2 sm:px-5 lg:px-6"
+        className="sticky top-0 z-30 border-b px-3.5 py-2 sm:px-5 lg:px-6"
         style={{
           backgroundColor: 'var(--surface)',
           borderColor: 'color-mix(in srgb, var(--outline) 35%, transparent)',
@@ -323,7 +331,7 @@ export const ExchangeView: React.FC = () => {
         {/* Expanded Filter Panel */}
         {isHeaderExpanded && (
           <div
-            className="mt-2.5 space-y-2.5 border-t pt-2.5"
+            className="mt-2.5 max-h-[calc(100dvh-140px)] space-y-2.5 overflow-y-auto border-t pt-2.5"
             style={{
               borderColor: 'color-mix(in srgb, var(--outline) 35%, transparent)',
             }}

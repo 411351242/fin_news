@@ -8,6 +8,7 @@ import {
   useLocation,
 } from 'react-router-dom';
 import {
+  ArrowUp,
   Landmark,
   Moon,
   Newspaper,
@@ -40,6 +41,20 @@ const AppShell: React.FC = () => {
   } = useFinPulseStore();
 
   const isDark = preferences.themeMode === 'dark';
+  const [showScrollTop, setShowScrollTop] = React.useState(false);
+
+  React.useEffect(() => {
+    const handleScroll = () => {
+      setShowScrollTop(window.scrollY > 120);
+    };
+    handleScroll();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, [location.pathname]);
+
+  const scrollToTop = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   return (
     <div
@@ -154,6 +169,28 @@ const AppShell: React.FC = () => {
             );
           })}
         </nav>
+      )}
+
+      {/* Scroll to Top Button */}
+      {showScrollTop && (
+        <button
+          type="button"
+          onClick={scrollToTop}
+          aria-label="回到頁面最上方"
+          title="回到頁面最上方"
+          className={`fixed z-40 inline-flex h-[46px] w-[46px] items-center justify-center rounded-[14px] border shadow-md transition-transform hover:scale-[1.04] active:scale-[0.97] ${
+            !isReaderRoute
+              ? 'bottom-[128px] right-3 min-[600px]:bottom-5 min-[600px]:right-5'
+              : 'bottom-[70px] right-4'
+          }`}
+          style={{
+            backgroundColor: 'var(--surface-high)',
+            borderColor: 'color-mix(in srgb, var(--outline) 60%, transparent)',
+            color: 'var(--text-primary)',
+          }}
+        >
+          <ArrowUp size={20} style={{ color: 'var(--primary)' }} />
+        </button>
       )}
 
       {/* Fallback Theme Switcher when NavigationRail aside is hidden (mobile <600px or /article/:id) */}
