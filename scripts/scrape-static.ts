@@ -30,7 +30,7 @@ function sanitizeArticleForStaticSnapshot(article: NewsArticle): NewsArticle {
   return {
     id: String(article.id).trim(),
     title: String(article.title).trim(),
-    summary: String(article.summary).trim().slice(0, 220),
+    summary: String(article.summary).trim(),
     url: String(article.url).trim(),
     imageUrl: article.imageUrl ? String(article.imageUrl).trim() : null,
     sourceId: String(article.sourceId).trim(),

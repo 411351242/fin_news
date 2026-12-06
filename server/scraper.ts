@@ -2,6 +2,11 @@ import crypto from 'node:crypto';
 import * as cheerio from 'cheerio';
 import { fetch as undiciFetch, type Response as UndiciResponse } from 'undici';
 import type { CrawlSourceResult, NewsArticle, NewsSource } from '../src/types/finpulse.ts';
+import {
+  MOBILE_ARTICLE_HEADERS,
+  extractArticleFromHtml,
+  resolveHttpUrl,
+} from './extractCore.ts';
 import { buildCandidateUrls } from './sources.ts';
 import { assertSafeExternalUrl } from './ssrf.ts';
 
@@ -13,13 +18,6 @@ const FEED_HEADERS = {
   'Cache-Control': 'no-cache',
 };
 
-const MOBILE_ARTICLE_HEADERS = {
-  'User-Agent':
-    'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
-  Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-  'Accept-Language': 'zh-TW,zh;q=0.9,en;q=0.8',
-};
-
 export function deterministicId(input: string): string {
   return crypto.createHash('sha256').update(input.trim()).digest('hex').slice(0, 24);
 }
@@ -29,11 +27,28 @@ export function clampMaxArticles(maxArticles: number): number {
   return Math.max(5, Math.min(500, n));
 }
 
-export function cleanSnippet(rawHtml: string, maxLen = 220): string {
+export function cleanSnippet(rawHtml: string, maxLen = 0): string {
   if (!rawHtml) return '';
-  const $ = cheerio.load(`<div>${rawHtml}</div>`);
-  const text = $('div').text().replace(/\s+/g, ' ').trim();
-  if (text.length > maxLen) {
+  let html = rawHtml;
+  if (html.includes('&lt;') && !/<(?:p|div|br|li|article)\b/i.test(html)) {
+    const $decode = cheerio.load(`<div>${html}</div>`);
+    html = $decode('div').text();
+  }
+  const $ = cheerio.load(`<div>${html}</div>`);
+  $('script, style, noscript, iframe').remove();
+  $('br').replaceWith('\n');
+  $('p, div, li, h1, h2, h3, h4, h5, h6, blockquote').each((_, el) => {
+    $(el).prepend('\n\n').append('\n\n');
+  });
+  const text = $('div')
+    .text()
+    .replace(/\r/g, '')
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+/g, ' ').trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  if (maxLen > 0 && text.length > maxLen) {
     return `${text.slice(0, maxLen - 3)}…`;
   }
   return text;
@@ -43,21 +58,6 @@ function stripInlineTags(raw: string): string {
   if (!raw) return '';
   const $ = cheerio.load(`<div>${raw}</div>`);
   return $('div').text().replace(/\s+/g, ' ').trim();
-}
-
-function resolveHttpUrl(candidate: string | undefined | null, baseUrl: string): string | null {
-  if (!candidate) return null;
-  const trimmed = candidate.trim();
-  if (!trimmed) return null;
-  try {
-    const resolved = new URL(trimmed, baseUrl);
-    if (resolved.protocol === 'http:' || resolved.protocol === 'https:') {
-      return resolved.toString();
-    }
-    return null;
-  } catch {
-    return null;
-  }
 }
 
 export function parseDate(raw: string | undefined | null, fetchedAt: number): number {
@@ -156,8 +156,8 @@ function parseAnueJson(
     if (!newsId || !title) continue;
 
     const url = `https://news.cnyes.com/news/id/${newsId}`;
-    const rawSnippet = item?.summary || item?.content || '';
-    const cleaned = cleanSnippet(rawSnippet, 220);
+    const rawSnippet = item?.content || item?.summary || '';
+    const cleaned = cleanSnippet(rawSnippet);
     const summary = cleaned || title;
     const publishAtSec = Number(item?.publishAt ?? 0);
     const publishedAt = publishAtSec > 0 ? publishAtSec * 1000 : fetchedAt;
@@ -220,7 +220,7 @@ function parseXmlFeed(
         node.find('content\\:encoded').first().text() ||
         node.find('description').first().text() ||
         '';
-      const summary = cleanSnippet(rawDesc, 220) || title;
+      const summary = cleanSnippet(rawDesc) || title;
 
       const pubRaw =
         node.find('pubDate').first().text() ||
@@ -275,7 +275,7 @@ function parseXmlFeed(
 
     const rawDesc =
       node.find('content').first().text() || node.find('summary').first().text() || '';
-    const summary = cleanSnippet(rawDesc, 220) || title;
+    const summary = cleanSnippet(rawDesc) || title;
     const pubRaw =
       node.find('published').first().text() || node.find('updated').first().text();
     const publishedAt = parseDate(pubRaw, fetchedAt);
@@ -333,7 +333,7 @@ function parseHtmlFallback(
 
     const container = anchor.closest('article, li, div');
     const firstP = container.find('p').first().text();
-    const summary = cleanSnippet(firstP, 220) || title;
+    const summary = cleanSnippet(firstP) || title;
     const imgEl = container.find('img').first();
     const imageUrl = resolveHttpUrl(
       imgEl.attr('src') || imgEl.attr('data-src'),
@@ -439,7 +439,7 @@ export async function fetchFullArticle(
     return {
       fullText: null,
       imageUrl: null,
-      error: '此為訂閱制媒體快訊，請點選下方「瀏覽器開啟原文」閱讀完整報導',
+      error: '訂閱制或受限媒體，請開啟原文閱讀',
     };
   }
 
@@ -447,64 +447,10 @@ export async function fetchFullArticle(
     return {
       fullText: null,
       imageUrl: null,
-      error: `無法讀取原文 (HTTP ${response.status})`,
+      error: `無法載入全文 (HTTP ${response.status})`,
     };
   }
 
   const html = await response.text();
-  const $ = cheerio.load(html);
-
-  const ogImage = $('meta[property="og:image"]').attr('content');
-  const imageUrl = resolveHttpUrl(ogImage, finalUrl);
-  const metaDesc = $('meta[name="description"]').attr('content')?.trim() || '';
-
-  $(
-    'script, style, nav, header, footer, aside, form, noscript, iframe, .ad, .ads, .advertisement, .social-share, .related-news, .breadcrumb',
-  ).remove();
-
-  const selectors = [
-    'article',
-    '[itemprop="articleBody"]',
-    '.caas-body',
-    '.article-content, .article-body, #article_body, .post-content, .entry-content',
-    'main',
-    'body',
-  ];
-
-  let container: ReturnType<typeof $> = $('body').first();
-  for (const selector of selectors) {
-    const matched = $(selector).first();
-    if (matched.length > 0) {
-      container = matched;
-      break;
-    }
-  }
-
-  const seen = new Set<string>();
-  const paragraphs: string[] = [];
-
-  container.find('p').each((_, el) => {
-    const text = $(el).text().replace(/\s+/g, ' ').trim();
-    if (text.length < 16) return;
-    const lower = text.toLowerCase();
-    if (lower.includes('訂閱') || lower.includes('cookie')) return;
-    if (seen.has(text)) return;
-    seen.add(text);
-    paragraphs.push(text);
-  });
-
-  let fullText = paragraphs.join('\n\n').trim();
-  if (!fullText && metaDesc) {
-    fullText = metaDesc;
-  }
-
-  if (!fullText) {
-    return {
-      fullText: null,
-      imageUrl,
-      error: '此網站採用動態渲染，請點選「瀏覽器開啟原文」閱讀完整內容。',
-    };
-  }
-
-  return { fullText, imageUrl };
+  return extractArticleFromHtml(html, finalUrl);
 }

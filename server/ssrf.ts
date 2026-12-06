@@ -18,12 +18,20 @@ export function isBlockedIpAddress(ip: string): boolean {
   const normalized = ip.trim().toLowerCase().replace(/^\[|\]$/g, '');
   if (!normalized) return true;
 
-  // Handle IPv4-mapped IPv6 addresses like ::ffff:127.0.0.1
+  // Handle IPv4-mapped IPv6 addresses like ::ffff:127.0.0.1 or ::ffff:7f00:1
   if (normalized.startsWith('::ffff:')) {
     const mapped = normalized.slice(7);
     if (net.isIPv4(mapped)) {
       return isBlockedIpAddress(mapped);
     }
+    const hexPair = mapped.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i);
+    if (hexPair) {
+      const hi = Number.parseInt(hexPair[1], 16);
+      const lo = Number.parseInt(hexPair[2], 16);
+      const dotted = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+      return isBlockedIpAddress(dotted);
+    }
+    return true;
   }
 
   if (net.isIPv4(normalized)) {

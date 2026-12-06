@@ -159,12 +159,9 @@ export async function ensureDefaultSourcesSeeded(
 export async function pruneOldCacheGenerations(currentGen: number): Promise<void> {
   const db = await getDb();
   const articles = await db.getAll('news_articles');
-  const minRetainedGen = Math.max(1, currentGen - 1);
   const tx = db.transaction('news_articles', 'readwrite');
   for (const art of articles) {
-    if (art.cacheLaunchGen === 0) {
-      await tx.store.put({ ...art, cacheLaunchGen: currentGen });
-    } else if (!art.isBookmarked && art.cacheLaunchGen > 0 && art.cacheLaunchGen < minRetainedGen) {
+    if (!art.isBookmarked && art.cacheLaunchGen < currentGen) {
       await tx.store.delete(art.id);
     }
   }
@@ -179,7 +176,16 @@ export async function mergeCrawledArticles(
   const db = await getDb();
   const existing = await db.getAll('news_articles');
   const existingMap = new Map(existing.map((a) => [a.id, a]));
+  const incomingIds = new Set(incoming.map((a) => a.id));
   const tx = db.transaction('news_articles', 'readwrite');
+
+  // 未收藏的舊文章每次更新皆清除，僅保留當輪最新抓取清單與已收藏文章
+  for (const prev of existing) {
+    if (!prev.isBookmarked && !incomingIds.has(prev.id)) {
+      await tx.store.delete(prev.id);
+    }
+  }
+
   for (const art of incoming) {
     const prev = existingMap.get(art.id);
     await tx.store.put({

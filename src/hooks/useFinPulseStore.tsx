@@ -435,15 +435,20 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       let existingArticles = await getAllArticles();
+      const hasCachedFeedArticles = existingArticles.some((a) => !a.isBookmarked);
       let existingNotices = await getAllExchangeNotices();
+      let loadedFromSnapshot = false;
 
-      if (online && existingArticles.length === 0) {
+      if (online && !hasCachedFeedArticles) {
         const snap = await loadStaticNewsSnapshot(currentPrefs.appLaunchGeneration);
-        if (snap && currentPrefs.lastCrawlTimestamp === 0) {
-          currentPrefs = { ...currentPrefs, lastCrawlTimestamp: snap.updated_at || Date.now() };
-          prefsRef.current = currentPrefs;
-          savePreferences(currentPrefs);
-          if (!cancelled) setPreferences(currentPrefs);
+        if (snap) {
+          loadedFromSnapshot = true;
+          if (currentPrefs.lastCrawlTimestamp === 0) {
+            currentPrefs = { ...currentPrefs, lastCrawlTimestamp: snap.updated_at || Date.now() };
+            prefsRef.current = currentPrefs;
+            savePreferences(currentPrefs);
+            if (!cancelled) setPreferences(currentPrefs);
+          }
         }
         existingArticles = await getAllArticles();
       }
@@ -459,7 +464,8 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
         if (
           online &&
-          Date.now() - currentPrefs.lastCrawlTimestamp >= AUTO_SYNC_INTERVAL_MS
+          (!loadedFromSnapshot ||
+            Date.now() - currentPrefs.lastCrawlTimestamp >= AUTO_SYNC_INTERVAL_MS)
         ) {
           void crawlNewsNow();
         }
@@ -819,6 +825,13 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       try {
+        if (isStaticMode) {
+          return {
+            fullText: null,
+            imageUrl: null,
+            error: '請點選下方「開啟原文」閱讀全文',
+          };
+        }
         const res = await fetch(
           `/api/article/extract?url=${encodeURIComponent(article.url)}`,
         );
@@ -860,7 +873,7 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         };
       }
     },
-    [],
+    [isStaticMode],
   );
 
   const setThemeMode = useCallback(

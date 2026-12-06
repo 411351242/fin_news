@@ -465,8 +465,8 @@ export const ReaderView: React.FC = () => {
             ))}
         </div>
 
-        {/* Summary Fallback Notice */}
-        {extractionError && (
+        {/* Summary Fallback Notice (only when only a short blurb is available) */}
+        {!fullContent && extractionError && article.summary.length < 260 && (
           <div
             className="body-small mt-5 rounded-[12px] p-3.5"
             style={{
