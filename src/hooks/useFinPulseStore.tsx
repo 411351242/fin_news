@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { sortWithLatestPerSourceFirst } from '../lib/articleSort.ts';
 import {
   ensureDefaultSourcesSeeded,
   getAllArticles,
@@ -648,7 +649,12 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       });
     }
 
-    const visibleUnreadCount = filteredItems.filter((i) => !i.article.isRead).length;
+    const sortedItems = sortWithLatestPerSourceFirst(
+      filteredItems,
+      (item) => item.article,
+    );
+
+    const visibleUnreadCount = sortedItems.filter((i) => !i.article.isRead).length;
 
     const availableSources: SourceFilterOption[] = sources
       .map((s) => ({
@@ -676,7 +682,7 @@ export const FinPulseProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       advancedFilterCount + (unreadOnly ? 1 : 0) + (filterMode !== 'ALL' ? 1 : 0);
 
     return {
-      items: filteredItems,
+      items: sortedItems,
       totalCount: articles.length,
       unreadCount,
       visibleUnreadCount,
